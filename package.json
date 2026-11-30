@@ -1,0 +1,26 @@
+{
+  "name": "imkon-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4178",
+    "build": "node scripts/clean-build.mjs && vite build && node scripts/build-worker.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4178",
+    "test": "node scripts/test-ui.mjs && node --test worker/index.test.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
+    "@supabase/supabase-js": "^2.86.0",
+    "lucide-react": "^0.546.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.183.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.4",
+    "jsdom": "^31.0.1",
+    "vite": "^6.2.0"
+  }
+}

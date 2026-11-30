@@ -1,0 +1,9 @@
+export class ApiError extends Error {constructor(message,status){super(message);this.status=status;}}
+async function request(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options});if(!response.ok){let error;try{error=(await response.json()).error;}catch{}throw new ApiError(error||'Server bilan bog‘lanib bo‘lmadi.',response.status);}return response;}
+export const getSession=async()=>{try{return await(await request('/api/session')).json();}catch(e){if(e.status===401)return null;throw e;}};
+export const login=async(username,password)=>(await request('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})})).json();
+export const logout=async()=>{await request('/api/logout',{method:'POST'});};
+let currentAudio=null,currentUrl=null,pendingSpeech=null,speechVersion=0;
+export function stopSpeech(){speechVersion++;pendingSpeech?.abort();pendingSpeech=null;currentAudio?.pause();currentAudio=null;if(currentUrl)URL.revokeObjectURL(currentUrl);currentUrl=null;}
+export async function speak(text){stopSpeech();const version=speechVersion;const controller=new AbortController();pendingSpeech=controller;const response=await request('/api/speech',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});const blob=await response.blob();if(version!==speechVersion)return;pendingSpeech=null;const url=URL.createObjectURL(blob);currentUrl=url;const audio=new Audio(url);currentAudio=audio;audio.onended=()=>{if(currentUrl===url)stopSpeech();};try{await audio.play();}catch(e){stopSpeech();throw new Error('Ovozni ijro etish uchun tugmani qayta bosing.');}}
+export async function transcribe(blob){const form=new FormData();form.append('audio',blob,'speech.'+(blob.type.includes('mp4')?'mp4':'webm'));return (await(await request('/api/transcribe',{method:'POST',body:form})).json()).text;}
