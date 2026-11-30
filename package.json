@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 4178",
     "build": "node scripts/clean-build.mjs && vite build && node scripts/build-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4178",
-    "test": "node scripts/test-ui.mjs && node --test worker/index.test.mjs"
+    "test": "node scripts/test-ui.mjs && node scripts/test-camera.mjs && node --test worker/index.test.mjs src/gestures.test.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",

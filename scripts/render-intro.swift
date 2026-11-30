@@ -24,6 +24,9 @@ func rounded(_ c:CGContext,_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ r:C
 let mascot = NSImage(contentsOfFile:"public/assets/guide-boy.webp")
 var mascotRect=CGRect.zero
 let mascotCG=mascot?.cgImage(forProposedRect:&mascotRect,context:nil,hints:nil)
+let logo = NSImage(contentsOfFile:"public/brand/imkon-logo.png")
+var logoRect=CGRect.zero
+let logoCG=logo?.cgImage(forProposedRect:&logoRect,context:nil,hints:nil)
 let subtitle=["Har bir insonning aytadigan gapi bor.","Gaplarni o‘qing. Ovozdan matnga.","Fikringizni yozing. Matndan ovozga.","Imkon AI — muloqotda teng imkoniyatlar."]
 for i in 0..<(duration*Int(fps)) {
  while !input.isReadyForMoreMediaData {Thread.sleep(forTimeInterval:0.002)}
@@ -37,7 +40,8 @@ for i in 0..<(duration*Int(fps)) {
  c.drawRadialGradient(gradient,startCenter:CGPoint(x:1480+sin(t*0.3)*100,y:580),startRadius:20,endCenter:CGPoint(x:1480,y:580),endRadius:900,options:[])
  c.setStrokeColor(color(0.35,0.65,0.98,0.08));c.setLineWidth(1)
  for x in stride(from:0,through:W,by:80){c.move(to:CGPoint(x:x,y:0));c.addLine(to:CGPoint(x:x,y:H))};for y in stride(from:0,through:H,by:80){c.move(to:CGPoint(x:0,y:y));c.addLine(to:CGPoint(x:W,y:y))};c.strokePath()
- text(c,"imkon",100,935,48,white,true);text(c,"ai.",248,935,48,lime)
+ if let mark=logoCG {c.draw(mark,in:CGRect(x:96,y:923,width:68,height:68))}
+ text(c,"imkon",180,935,48,white,true);text(c,"ai.",328,935,48,lime)
  text(c,"MULOQOTDA TENG IMKONIYATLAR",103,885,16,muted)
  let appear=min(1,local/0.75),fade=min(1,(6-local)/0.5),alpha=CGFloat(appear*fade),lift=CGFloat((1-appear)*24)
  c.saveGState();c.setAlpha(alpha)

@@ -11,7 +11,7 @@ Sinov akkauntining kirish ma’lumotlari alohida taqdim etiladi.
 - Login/parol serverda tekshiriladi; sessiya HttpOnly/Secure cookie orqali boshqariladi.
 - O‘zbekcha TTS: Davronbek — Journalist, Eleven v4.
 - O‘zbekcha STT: ElevenLabs Scribe v2, yozuvni tekshirish va tasdiqlash.
-- Kamera ruxsati, MediaPipe’da 7 asosiy qo‘l holati, o‘zbekcha nom va ovoz.
+- Kamera ruxsati, MediaPipe’da 7 asosiy qo‘l holati va qo‘lni tebratib salomlashish, o‘zbekcha nom va ovoz.
 - Responsive oq-ko‘k dizayn, original 3D qahramonlar, karusel, 1080p subtitrli video.
 
 To‘liq o‘zbek imo-ishora tili tarjimasi mavjud emas. Masofaviy videoaloqa alohida pilotga havola orqali ochiladi. Xabarlar sahifa xotirasida qoladi.
@@ -37,3 +37,7 @@ Server login/sessiya, avtorizatsiya va ovoz endpointlari, UI login/chiqish, kame
 ## Python
 
 `python-vision/` ichida ixtiyoriy FastAPI + MediaPipe + OpenCV serveri bor. U alohida deploy qilinmagan; saytdagi kamera brauzer modelidan foydalanadi.
+
+## Kamera yangilanishi
+
+Ikki qo‘lni kuzatish, qo‘l nuqtalari geometriyasi orqali zaxira aniqlash, GPU/CPU va Hand Landmarker zaxira yuklanishi, salomlashishda bir necha yo‘nalish almashishini tekshirish qo‘shilgan. Mayda titrash, bir martalik surish va vertikal harakat salomlashish deb qabul qilinmaydi. Kamera yuklanish/xato holatlari, qayta yuklash va yo‘riqnoma ko‘rsatiladi. Bu avtomatlashtirilgan va simulyatsiya testlari bilan tekshirilgan; haqiqiy qurilmada kamera sinovi hali kerak.
