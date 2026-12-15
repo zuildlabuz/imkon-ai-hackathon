@@ -91,7 +91,8 @@ async function pair(i) {
    guard(res.ok(),'sign request');
  };
  await button(a,'Ishtirokchilar 2/2').waitFor();
- await b.locator('.avatar-surface canvas').first().waitFor({timeout:50000});
+ await b.locator('.sign-poster').waitFor({timeout:10000});
+ guard(!await b.locator('.avatar-surface canvas').count(),'unexpected idle avatar context');
 }
 const stamp=()=>Math.round((Date.now()-started)/1000);
 async function turn(r,n) {
@@ -105,6 +106,7 @@ async function turn(r,n) {
     const matched=/assalomu alaykum.*iltimos.*kitobni oching/i.test(text);
     console.log('voice',i,stamp(),{matched});
     if(!matched)errors++;
+    if(matched && n===0)await b.locator('.avatar-surface canvas').first().waitFor({timeout:50000});
     r.voices++;
    } finally{await button(a,'Mikrofonni o‘chirish').click();}
  }else if(n%2){

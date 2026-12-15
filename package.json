@@ -8,7 +8,7 @@
     "build": "node scripts/clean-build.mjs && vite build && node scripts/build-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4178",
     "lan": "npm run build && node scripts/serve-meeting.mjs",
-    "test": "node scripts/test-ui.mjs && node scripts/test-camera.mjs && node scripts/test-uzsl-camera.mjs && node --test worker/index.test.mjs src/gestures.test.mjs src/uzsl.test.mjs src/conversation.test.mjs src/voice-recovery.test.mjs src/sign-playback.test.mjs src/sign-rig.test.mjs src/sign-expression.test.mjs src/sign-face.test.mjs src/room-*.test.mjs worker/rooms.test.mjs scripts/lan-server.test.mjs scripts/production-server.test.mjs"
+    "test": "node scripts/test-ui.mjs && node scripts/test-camera.mjs && node scripts/test-uzsl-camera.mjs && node --test worker/index.test.mjs src/gestures.test.mjs src/hand-tracking.test.mjs src/uzsl.test.mjs src/conversation.test.mjs src/voice-recovery.test.mjs src/sign-playback.test.mjs src/sign-rig.test.mjs src/sign-expression.test.mjs src/sign-face.test.mjs src/room-*.test.mjs worker/rooms.test.mjs scripts/lan-server.test.mjs scripts/production-server.test.mjs"
   },
   "dependencies": {
     "@mediapipe/holistic": "0.5.1675471629",

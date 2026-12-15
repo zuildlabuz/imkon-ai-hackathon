@@ -51,6 +51,7 @@
 .sign-transcript mark[data-kind="text"] { color:#553f18; background:#ffedc3; }
 .sign-loading { grid-area:1/1; padding:8px 12px; color:#18375a; }
 .sign-stage canvas { grid-area:1/1; }
+.sign-stage .sign-poster { grid-area:1/1; width:100%; height:100%; min-width:0; min-height:0; background:#e1eefa url('./signer-idle.png') center/contain no-repeat; }
 .sign-stage { display:grid; place-items:center; border-radius:12px; background:#eef5fc; overflow:hidden; }
 .sign-stage :is(canvas,video) { display:block; width:100%; height:clamp(160px,25vh,280px); object-fit:contain; }
 .sign-step { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:6px; margin:8px 0; }
@@ -112,3 +113,14 @@
 .sign-preview svg { flex:none; }
 .sign-samples button:disabled { opacity:.5; cursor:default; }
 .sign-samples button:hover:enabled { background:#dae9ff; }
+
+/* Opt-in loopback camera inspector. Never cover the signing area by default. */
+.camera-inspector {
+  position: fixed; bottom: 8px; left: 8px; z-index: 100;
+  padding: 8px 12px; background: #102133; color: #f5f9ff; border-radius: 8px;
+  max-width: min(410px,94vw); font: 13px/1.45 monospace; text-align: left;
+}
+.camera-inspector summary { cursor: pointer; }
+.camera-inspector pre {
+  margin: 8px 0 0; max-height: 55vh; overflow: auto; font: inherit; color: inherit;
+}

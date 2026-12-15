@@ -1,6 +1,6 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight, Pause, Play, RotateCcw} from 'lucide-react';
-import {drawMotion, loadLexicon, loadMotion, loadSignSteps} from './sign-playback';
+import {drawMotion, loadMotion, loadSignSteps} from './sign-playback';
 import {clipTiming,restTime,sourceTime,transitionTime} from './sign-timing.js';
 import {animateIdle} from './sign-idle.js';
 import {openSigner} from './signer-view.js';
@@ -22,32 +22,6 @@ export default function SignPlayback({utterance, onFinish, onRest, queued=0, cam
   const canvas = useRef(null), video = useRef(null), position = useRef(null), lookahead = useRef(null);
   const resting = useRef(1);
   const finished = useRef(false), surface = useRef(null), renderer = useRef(null);
-  const [display,setDisplay] = useState(typeof WebGL2RenderingContext==='undefined'?'simple':'loading');
-  useEffect(() => {
-    // Fetch the dictionary in parallel with the avatar. Retry on demand.
-    loadLexicon().catch(()=>{});
-    if (typeof WebGL2RenderingContext==='undefined') return;
-    setDisplay('loading');
-    const target=surface.current, lifetime=new AbortController();
-    function fallback() {
-      lifetime.abort();
-      setDisplay('simple');
-    }
-    const timeout=setTimeout(fallback,22000);
-    openSigner(target,lifetime.signal,fallback)
-      .then(avatar=>{
-        if(lifetime.signal.aborted) { avatar.dispose(); return; }
-        renderer.current=avatar;
-        setDisplay('model');
-      }).catch(()=>{if(!lifetime.signal.aborted) fallback();})
-      .finally(()=>clearTimeout(timeout));
-    return ()=>{
-      clearTimeout(timeout);
-      lifetime.abort();
-      renderer.current?.dispose();
-      renderer.current=null;
-    };
-  },[]);
   // Change the caption immediately and reuse the renderer across replies.
   const [playlist,setPlaylist] = useState(null), [index,setIndex] = useState(0);
   const steps = playlist?.id===utterance?.id ? playlist?.steps : null;
@@ -77,6 +51,42 @@ export default function SignPlayback({utterance, onFinish, onRest, queued=0, cam
   const hasPose = track && motion?.step===step && !error;
   const idle=!utterance||!step||!!error;
   const atRest=step?.kind==='text'||((!utterance||done) && (idle||!!track));
+  // A still render of the same signer keeps the lobby, camera and text-only
+  // replies free of GLB downloads, WebGL contexts and animation workers.
+  const [display,setDisplay]=useState(typeof WebGL2RenderingContext==='undefined'?'simple':'poster');
+  const signing=!!track && !done && !error;
+  // onFinish can synchronously replace the current reply and drain the
+  // queue. Keep its renderer until the new playlist has been resolved.
+  const pendingReply=utterance && !error && (!done || playlist?.id!==utterance.id);
+  const keepWarm=display==='model' && (!cameraActive || queued>0 || !!pendingReply);
+  const needsModel=display!=='simple' && (signing || keepWarm);
+  useEffect(()=>{
+    if (!needsModel) {
+      resting.current=1;
+      setDisplay(mode=>mode==='simple'?'simple':'poster');
+      return;
+    }
+    setDisplay('loading');
+    const target=surface.current, lifetime=new AbortController();
+    function fallback() {
+      lifetime.abort();
+      setDisplay('simple');
+    }
+    const timeout=setTimeout(fallback,22000);
+    openSigner(target,lifetime.signal,fallback)
+      .then(avatar=>{
+        if(lifetime.signal.aborted) { avatar.dispose(); return; }
+        renderer.current=avatar;
+        setDisplay('model');
+      }).catch(()=>{if(!lifetime.signal.aborted) fallback();})
+      .finally(()=>clearTimeout(timeout));
+    return ()=>{
+      clearTimeout(timeout);
+      lifetime.abort();
+      renderer.current?.dispose();
+      renderer.current=null;
+    };
+  },[needsModel]);
   useEffect(()=>{
     if(display!=='model'||!atRest)return;
     // Leave the GPU free for pose detection while the camera is running.
@@ -185,7 +195,7 @@ export default function SignPlayback({utterance, onFinish, onRest, queued=0, cam
 
   useEffect(() => {
     if (!step || videoSource || error || done) return;
-    if (track && (display==='loading' || motion?.step !== step)) return;
+    if (track && (display==='poster' || display==='loading' || motion?.step !== step)) return;
     const data = motion?.step === step ? motion.data : null;
     const model = data && display==='model';
     // Blend between the actual end and start poses. Keep the hand raised
@@ -247,15 +257,17 @@ export default function SignPlayback({utterance, onFinish, onRest, queued=0, cam
   }
   return <section className="sign-player" aria-label="Nutqning ishora ko‘rinishi">
     <div className="sign-stage">
-      <div ref={surface} className="avatar-surface" hidden={display==='simple'||!!videoSource}
+      {display==='poster' && (idle || done && track) && !videoSource &&
+        <div className="sign-poster" role="img" aria-label="Imo-ishora tarjimoni"/>}
+      <div ref={surface} className="avatar-surface" hidden={display==='simple'||!!videoSource||display==='poster'&&!signing}
         role="img" aria-label={track?step.text+' ishorasi':'Imo-ishora tarjimoni'}/>
       {display==='simple'&&(idle?<span>Imo-ishora shu yerda ko‘rsatiladi.</span>:
         track&&<canvas ref={canvas} width="480" height="320" role="img" aria-label={step.text+' ishorasi'}/>)}
       {!idle&&videoSource&&<video ref={video} key={index} src={videoSource} muted playsInline
         onEnded={next} onError={()=>finish('Ishora videosi ochilmadi.')}/>}
-      {display==='simple'&&!idle&&!videoSource&&!track&&<strong>{step.text}</strong>}
-      {(display==='loading'&&idle||track&&(motion?.step!==step||display==='loading'))&&
-        <span className="sign-loading" role="status">{idle?'Tarjimon tayyorlanmoqda…':'Ishora yuklanmoqda…'}</span>}
+      {(display==='simple'||display==='poster')&&!idle&&!videoSource&&!track&&<strong>{step.text}</strong>}
+      {signing&&(motion?.step!==step||display==='loading'||display==='poster')&&
+        <span className="sign-loading" role="status">Ishora yuklanmoqda…</span>}
     </div>
     {utterance&&<p className="sign-transcript" aria-live="polite" aria-label={utterance.text}>
       {step&&!error?<>{utterance.text.slice(0,step.from)}<mark ref={highlighted} data-kind={step.kind}>{utterance.text.slice(step.from,step.to)}</mark>{utterance.text.slice(step.to)}</>:utterance.text}

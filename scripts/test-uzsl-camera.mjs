@@ -101,7 +101,7 @@ const wait=()=>new Promise(r=>setTimeout(r,10));w.eval(output.outputFiles[0].tex
 async function frames(count,visible=true,interval=80){
  for(let i=0;i<count;i++){
   clock+=interval;
-  w.__frame.leftHandLandmarks=visible?Array.from({length:21},(_,j)=>({x:.4+.1*Math.sin(clock/320)+j*.002,y:.6})):null;
+  if(visible!=='hold')w.__frame.leftHandLandmarks=visible?Array.from({length:21},(_,j)=>({x:.4+.1*Math.sin(clock/320)+j*.002,y:.6})):null;
   w.__frame.rightHandLandmarks=null;
   const scheduled=[...callbacks.values()];callbacks.clear();for(const cb of scheduled)cb(clock);await wait();
  }
@@ -144,7 +144,8 @@ assert.equal(w.__events.length,0);
 await clickText('Ishora namunalari');
 assert.equal(permission,0);await clickText('Kamerani yoqish');assert.equal(permission,1);assert.equal(w.__engines,1);
 assert.equal(w.__liveCapture,true);
-assert.equal(request.video.width.ideal,1280);
+assert.equal(request.video.width.ideal,640);
+assert.equal(request.video.height.ideal,480);
 assert.equal(request.audio,false);
 assert.equal(automatic.advanced[0].focusMode,'continuous');
 assert.equal(automatic.advanced[0].exposureMode,undefined);
@@ -288,6 +289,17 @@ for(const compact of [true,false]) {
   await gesture();w.__prediction=null;await gesture();await frames(20,false);
   assert.equal(w.__events.length,before+2,'unrecognized movement interrupts an incomplete sentence');
 }
-w.__show(false);await wait();await wait();
+const cameraActivity=[],beforeManual=w.__events.length;
+w.__show(false,{autoVoice:true,onCameraActiveChange:active=>cameraActivity.push(active)});
+await wait();await wait();
+await clickText('Kamerani yoqish');await wait();
+assert.equal(cameraActivity.at(-1),true,'manual camera also pauses the idle avatar');
+assert.equal(request.audio,false);
+w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
+await frames(14);await frames(22,'hold');
+assert.equal(w.__events.length,beforeManual+1,'a visible pause triggers speech once without a microphone');
+assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
+w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wait();await wait();
+assert.equal(cameraActivity.at(-1),false,'turning off the camera releases the idle avatar');
 assert.equal(w.__closed,w.__engines);assert.equal(callbacks.size,0);assert.deepEqual(errors,[]);
 w.__root.unmount();dom.window.close();console.log('PASS: Uzbek camera, speech queue, manual review, safe automatic speech, interrupted verification, compact room and cleanup.');

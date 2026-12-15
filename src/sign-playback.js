@@ -187,15 +187,19 @@ export async function verifyForSpeech(value, body, signal) {
   } catch {return false;}
 }
 
-export async function confirmForConversation(predict,value,clip,signal) {
-  if(signal.aborted || !confident(value) || clip?.sequence?.length!==32 || clip.body?.length!==32)return false;
+export async function confirmForConversation(predict,value,clip,signal,onReject) {
+  function reject(reason) {onReject?.(reason);return false;}
+  if(signal.aborted || !confident(value) || clip?.sequence?.length!==32 || clip.body?.length!==32)return reject('invalid-clip');
   // Skip four transition frames at each end. Resample frames 4–27 together
   // for both models, and keep the full clip for geometric verification below.
   const indices=Array.from({length:32},(_,i)=>4+Math.round(i*23/31));
   const check=await predict(indices.map(i=>clip.sequence[i]),indices.map(i=>clip.body[i]));
-  if(signal.aborted || !confident(check) || normalize(check.text)!==normalize(value.text))return false;
+  if(signal.aborted)return reject('aborted');
+  if(!confident(check))return reject('center-unconfirmed');
+  if(normalize(check.text)!==normalize(value.text))return reject('label-mismatch');
   // The local dictionary includes alternate recordings of the same sign.
   // Require the same neural label on both windows before trusting a match.
   if (value.reference && check.reference) return true;
-  return verifyForSpeech({...value,agreed:value.agreed===true&&check.agreed===true},clip.body,signal);
+  const supported=await verifyForSpeech({...value,agreed:value.agreed===true&&check.agreed===true},clip.body,signal);
+  return supported || reject('no-reference-match');
 }

@@ -9,7 +9,7 @@ const options = {
 
 // Each pipeline has at most one outstanding job. Closing terminates the WASM
 // runtime even if a download or an inference has stopped responding.
-function channel(worker, signal) {
+function channel(worker, signal, diagnose) {
   let pending = null, failure;
   function close(error = new DOMException('To‘xtatildi.', 'AbortError')) {
     if (failure) return;
@@ -28,6 +28,7 @@ function channel(worker, signal) {
   worker.onmessageerror = () => close(Error('Model javobini o‘qib bo‘lmadi.'));
   worker.onmessage = ({data}) => {
     if (!pending) return;
+    if (diagnose && data.diagnostic) diagnose('prediction',data.diagnostic);
     if (data.error) pending.reject(Error(data.error));
     else pending.resolve(data.value);
     pending = null;
@@ -156,24 +157,28 @@ export function liveFraming() {
   let region=null, width=0,height=0, missed=0, stable=0, cooldown=0, dark=false, measured=-Infinity;
   let input, meter;
   function prepare(frame,reduce) {
-    const sourceWidth=frame.videoWidth??frame.width, sourceHeight=frame.videoHeight??frame.height;
+    // A queued 512 px copy and its original camera frame share a crop.
+    // Keep crop coordinates in original pixels, scale only drawImage inputs.
+    const sw=frame.videoWidth??frame.width, sh=frame.videoHeight??frame.height;
+    const sourceWidth=frame.captureWidth??sw,sourceHeight=frame.captureHeight??sh;
     if (width!==sourceWidth || height!==sourceHeight) {
       width=sourceWidth; height=sourceHeight;
       region=null; missed=stable=cooldown=0;
     }
-    if (!width || !height) return frame;
+    if (!width || !height || !sw || !sh) return frame;
+    const sx=sw/width,sy=sh/height;
     const {x,y,w,h}=region || {x:0,y:0,w:width,h:height};
     const now=performance.now();
     if (now-measured>500) {
       measured=now;
       meter??=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
       if (meter) {
-        meter.drawImage(frame,x+w*.22,y+h*.12,w*.56,h*.72,0,0,48,36);
+        meter.drawImage(frame,(x+w*.22)*sx,(y+h*.12)*sy,w*.56*sx,h*.72*sy,0,0,48,36);
         dark=isDim(meter.getImageData(0,0,48,36).data);
       }
     }
-    const scale=Math.min(1,(reduce?448:768)/Math.max(w,h));
-    if (!region && !dark && scale===1) return frame;
+    const scale=Math.min(sx,sy,(reduce?448:768)/Math.max(w,h));
+    if (!region && !dark && scale===Math.min(sx,sy)) return frame;
     input??=document.createElement('canvas').getContext('2d',{alpha:false});
     if (!input) { region=null; return frame; }
     const iw=Math.round(w*scale),ih=Math.round(h*scale);
@@ -181,7 +186,7 @@ export function liveFraming() {
       input.canvas.width=iw; input.canvas.height=ih;
     }
     input.filter=dark?'brightness(1.45)':'none';
-    input.drawImage(frame,x,y,w,h,0,0,iw,ih);
+    input.drawImage(frame,x*sx,y*sy,w*sx,h*sy,0,0,iw,ih);
     return input.canvas;
   }
   function complete(result) {
@@ -230,78 +235,113 @@ export function liveFraming() {
   return {prepare,complete,get region(){return region;}};
 }
 
+// A fast frame missing a hand does not prove it moved out of view.
+// Recheck with fresh full-body observations for at most one sign. Keep the
+// lightweight path available if Holistic itself cannot deliver eight samples.
+export function recoverHands(anchor,result,bodyMs) {
+  return bodyMs<=275 && !!anchor.leftHandLandmarks?.length && !!anchor.rightHandLandmarks?.length &&
+    (!result.leftHandLandmarks?.length || !result.rightHandLandmarks?.length);
+}
+
 async function createTracker(onResults,signal,live=false) {
   if (!live) return connectTracker(onResults,signal);
   const camera=liveFraming();
   let previous=null,lite=false,hands=null,attempted=false,anchor=null,lastHands=null;
-  let refresh=null,anchorAt=-Infinity,currentAt=0,anchorBox,anchorEpoch=0,epoch=0;
+  let refresh=null,completedAt=-Infinity,currentAt=0,anchorBox,anchorEpoch=0,epoch=0;
+  let capturedAt=-Infinity,anchorTime=-Infinity;
+  let bodyMs=Infinity,recoverUntil=0,slowFrames=0;
   const tracker=await connectTracker(result=>{
     if (anchorEpoch===epoch) {
       // Store observations in crop space. complete() mutates its input when
       // remapping to the full frame, so use separate arrays in that case.
       anchor=anchorBox?structuredClone(result):result;
-      anchorAt=currentAt;
+      anchorTime=capturedAt;
+      completedAt=performance.now();
+      bodyMs=completedAt-currentAt;
+      // A single long frame (e.g. the Lite graph warming up) should not
+      // permanently switch both hands to the less complete detector.
+      if (lite && !refresh) slowFrames=Math.max(0,Math.min(3,slowFrames+(bodyMs>275?1:-1)));
+      if (slowFrames===3 || !result.leftHandLandmarks?.length || !result.rightHandLandmarks?.length)recoverUntil=0;
+      if (!refresh) onResults(camera.complete(result));
     }
-    if (!refresh) onResults(camera.complete(result));
   },signal);
 
-  async function startHands() {
+  let handProvider;
+  async function startHands(delegate=typeof WebGL2RenderingContext==='undefined'?'CPU':'GPU') {
     attempted=true;
     let worker;
     try {
       worker=channel(new Worker(new URL('./hand-track.worker.js',import.meta.url),{type:'module'}),signal);
-      await worker.send({},[],25000);
+      await worker.send({delegate,warmup:true},[],25000);
       signal.throwIfAborted();
-      hands=worker;
-      traceCamera('hand-worker-ready');
+      hands=worker;handProvider=delegate;
+      traceCamera('hand-worker-ready',{delegate});
     } catch {
       worker?.close();
+      if(!signal.aborted && delegate==='GPU')return startHands('CPU');
       if(!signal.aborted)traceCamera('hand-worker-fallback');
     }
   }
 
-  function updateBody(input,now,useLite) {
+  function updateBody(input,now,useLite,frameTime) {
     const reset=previous!==camera.region;
     previous=anchorBox=camera.region;
     currentAt=now;
+    capturedAt=frameTime;
     anchorEpoch=epoch;
     return tracker.track(input,false,reset,useLite);
   }
 
   return {
-    reset(){epoch++;anchor=null;lastHands=null;},
-    async track(frame,reduce,slow) {
+    reset(){epoch++;anchor=null;lastHands=null;recoverUntil=0;slowFrames=0;},
+    async track(frame,reduce,slow,frameTime=performance.now()) {
       const now=performance.now();
-      if(reduce && !attempted && tracker.background)void startHands();
+      if(reduce && slowFrames>=3 && !attempted && tracker.background)void startHands();
       const input=camera.prepare(frame,reduce || !!hands);
-      const useLite=(slow||!!hands) && !lite;
+      const useLite=(reduce||slow||!!hands) && !lite;
       if (useLite) lite=true;
-      const needsAnchor=!anchor || anchorBox!==camera.region || now-anchorAt>950;
-      if (!hands || needsAnchor) {
+      // A 1 s Holistic job used to expire its own anchor before the very
+      // next call. Only a new crop or reset requires a blocking first pass.
+      const needsAnchor=!anchor || anchorBox!==camera.region;
+      const version=epoch;
+      if (!hands || needsAnchor || now<recoverUntil) {
         if (refresh) await refresh;
         signal.throwIfAborted();
+        if (version!==epoch) return;
         lastHands=null;
-        return updateBody(input,performance.now(),useLite);
+        return updateBody(input,performance.now(),useLite,frameTime);
       }
-      // Face and shoulder observations are short-lived. Refresh them in
-      // parallel rather than blocking every fingertip sample on full Holistic.
-      const context=anchor,box=anchorBox;
-      if(!refresh && now-anchorAt>=350) {
-        refresh=updateBody(input,now,useLite).catch(()=>{anchor=null;})
+      // Keep the fast path responsive during periodic face/pose refresh.
+      // During recovery the branch above runs only one tracker per frame.
+      const box=anchorBox;
+      if(!refresh && now-completedAt>=Math.max(100,350-bodyMs)) {
+        refresh=updateBody(input,now,useLite,frameTime).catch(()=>{if(version===epoch)anchor=null;})
           .finally(()=>{refresh=null;});
       }
       const image=await captureBitmap(input);
       if(signal.aborted){image.close();signal.throwIfAborted();}
       let observed;
-      try {observed=await hands.send({image},[image],2500);}
+      try {observed=await hands.send({image,timestampMs:frameTime},[image],2500);}
       catch(error){
+        if (signal.aborted)return;
         hands.close();hands=null;
+        if(handProvider==='GPU')void startHands('CPU');
         traceCamera('hand-worker-fallback');
         throw error;
       }
-      if(signal.aborted)return;
-      const result=attachHands(context,observed,lastHands);
-      lastHands=box?structuredClone(result):result;
+      if(signal.aborted || version!==epoch)return;
+      // A refresh can finish during hand detection. Use its actual video
+      // timestamp, never the completion clock, to decide if the face fits.
+      const age=frameTime-anchorTime;
+      const context=anchor && age>=0 && age<=950 ? anchor : null;
+      const result=attachHands(context || {},observed,lastHands);
+      result.anchorAgeMs=Math.round(age);
+      result.delegate=observed.delegate;
+      result.detectMs=observed.detectMs;
+      if (!context) result.cameraIssue='slow';
+      if(context && recoverHands(context,result,bodyMs))recoverUntil=now+1500;
+      // Keep local coordinates intact when remapping the displayed result.
+      lastHands=result;
       onResults(camera.complete(box?structuredClone(result):result));
     },
     close(){hands?.close();return tracker.close();}
@@ -332,7 +372,7 @@ async function connectTracker(onResults,signal) {
   }
 }
 
-export async function createUzslEngine(onResults,signal,live=false) {
+export async function createUzslEngine(onResults,signal,live=false,diagnose) {
   const lifetime = new AbortController();
   const abort = () => lifetime.abort();
   signal?.throwIfAborted();
@@ -344,13 +384,13 @@ export async function createUzslEngine(onResults,signal,live=false) {
     return tracker?.close();
   }
   try {
-    const model = channel(new Worker(new URL('./uzsl-model.worker.js',import.meta.url),{type:'module'}),lifetime.signal);
+    const model = channel(new Worker(new URL('./uzsl-model.worker.js',import.meta.url),{type:'module'}),lifetime.signal,diagnose);
     const ready = createTracker(onResults,lifetime.signal,live).then(result=>{tracker=result;});
     await withDeadline(()=>Promise.all([ready,model.send({initialize:true},[],50000)]),
       lifetime.signal,55000,'Kamera tayyorlanmadi. Qayta urinib ko‘ring.');
     return {
       track:tracker.track,reset:tracker.reset,
-      predict:(frames,body)=>model.send({frames,body}),
+      predict:(frames,body)=>model.send({frames,body,diagnose:!!diagnose}),
       close
     };
   } catch (error) {

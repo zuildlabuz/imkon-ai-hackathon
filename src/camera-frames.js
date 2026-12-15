@@ -1,38 +1,64 @@
-// When inference runs behind the camera, retain a short burst locally instead
-// of sampling only when the previous WASM job finishes. Never store media on
-// disk. Queue length, image size and age bound latency and memory on phones.
+// Inference consumes the current decoded video frame. While it is busy retain
+// only the latest presentation timestamp, never a queue of copied canvases.
 export function cameraFrames() {
-  const queue=[];
-  let last=-Infinity;
-  function clear() {
-    queue.length=0; last=-Infinity;
-  }
-  function next(video,busy,buffer) {
-    const time=video.currentTime*1000;
-    if (time<last || !buffer) {
-      if (queue.length || time<last) clear();
+  let last=-Infinity,lastCount=0;
+  return {
+    clear(){last=-Infinity;lastCount=0;},
+    next(video,metadata) {
+      const time=(metadata?.mediaTime??video.currentTime)*1000;
+      const count=metadata?.presentedFrames??video.getVideoPlaybackQuality?.().totalVideoFrames;
+      if(!Number.isFinite(time) || time<0 || time<=last ||
+          (count>0 && count===lastCount) || time-last<29)return;
+      last=time;lastCount=count;
+      return {time,frame:video,count,captureTime:metadata?.captureTime};
     }
-    // Prefer recent observations over a growing backlog. A 4500 ms queue
-    // previously made every prediction on a slow camera too late for speech.
-    while (queue.length && time-queue[0].time>460) queue.shift();
-    const width=video.videoWidth,height=video.videoHeight;
-    if (buffer && width && height && (busy || queue.length) && queue.length<3 && time-last>=210) {
-      const frame=document.createElement('canvas');
-      const scale=Math.min(1,512/Math.max(width,height));
-      frame.width=Math.max(1,Math.round(width*scale));
-      frame.height=Math.max(1,Math.round(height*scale));
-      const ctx=frame.getContext('2d',{alpha:false});
-      if (ctx) {
-        ctx.drawImage(video,0,0,frame.width,frame.height);
-        queue.push({frame,time});
-        last=time;
-      }
-    }
-    if (busy) return;
-    if (queue.length) return queue.shift();
-    if (time-last<64) return;
-    last=time;
-    return {frame:video,time};
+  };
+}
+
+// Only one job can own the video at a time. A late completion may immediately
+// take the latest frame if it has not yet been replaced by a newer callback.
+export function watchFrames(video,consume,canRun,onStall) {
+  const native=typeof video.requestVideoFrameCallback==='function' &&
+    typeof video.cancelVideoFrameCallback==='function';
+  const frames=cameraFrames();
+  let handle,stopped=false,busy=false,latest,seen=performance.now();
+  function schedule(){
+    handle=native ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
   }
-  return {next,clear};
+  function drain(){
+    if(stopped || busy || !latest || !canRun())return;
+    const sample=latest;latest=null;
+    // If the main thread stalled, let the next presentation provide new pixels.
+    if(performance.now()-sample.observedAt>90)return;
+    busy=true;
+    Promise.resolve(consume(sample)).finally(()=>{
+      busy=false;
+      drain();
+    });
+  }
+  function tick(_,metadata){
+    if(stopped)return;
+    schedule();
+    if(video.readyState<2 || !canRun())return;
+    const frame=frames.next(video,metadata);
+    if(!frame)return;
+    seen=performance.now();
+    latest={...frame,observedAt:seen};
+    drain();
+  }
+  const timer=setInterval(()=>{
+    if(!canRun())seen=performance.now();
+    else if(performance.now()-seen>10000)onStall();
+  },1000);
+  schedule();
+  return {
+    clear(){frames.clear();latest=null;seen=performance.now();},
+    stop(){
+      stopped=true;
+      clearInterval(timer);
+      if(native)video.cancelVideoFrameCallback(handle);
+      else cancelAnimationFrame(handle);
+      latest=null;
+    }
+  };
 }

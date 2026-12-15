@@ -40,8 +40,18 @@ self.onmessage = async ({data}) => {
       await initialize();
       self.postMessage({value:true});
     } else {
-      const predictions = await classifyClip(ort,sessions,labels,data.frames,data.body);
-      self.postMessage({value:cameraEvidence(predictions,data.body,nearest,verifyUzslr)});
+      const diagnostic=data.diagnose && ['localhost','127.0.0.1','[::1]'].includes(self.location.hostname)
+        ? {provider:'wasm',narrow:{},broad:{}} : undefined;
+      const predictions = await classifyClip(ort,sessions,labels,data.frames,data.body,diagnostic);
+      const value=cameraEvidence(predictions,data.body,nearest,verifyUzslr);
+      if(diagnostic) {
+        diagnostic.selected=value?.label??null;
+        diagnostic.score=value?.score??null;
+        diagnostic.reason=value?.reviewOnly?'dictionary-review':value?null:
+          predictions.uzslr&&predictions.bigru?'model-conflict':'no-candidate';
+        diagnostic.support=value?.reference?'reference':value?.agreed?'both-models':'none';
+      }
+      self.postMessage({value,diagnostic});
     }
   } catch (error) {
     self.postMessage({error:error.message || 'Ishora modeli ishga tushmadi.'});

@@ -32,13 +32,64 @@ async function playerSource() {
       import {createRoot} from 'react-dom/client';
       import SignPlayback from './src/SignPlayback.jsx';
       const root=createRoot(document.getElementById('root'));
-      window.show=(id,text)=>root.render(<SignPlayback utterance={{id,text}} onFinish={window.complete}/>);
+      window.show=(id,text,cameraActive=false,queued=0)=>root.render(<SignPlayback
+        cameraActive={cameraActive} queued={queued} utterance={id==null?null:{id,text}} onFinish={window.complete}/>);
       window.dispose=()=>root.unmount();
     `},
     bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'import.meta.url':'"https://imkon.test/player.js"','process.env.NODE_ENV':'"production"'}
   });
   return (await playerBundle).outputFiles[0].text;
 }
+
+
+test('camera-only and text replies open no 3D renderer and an actual sign releases it when finished',async t=>{
+  const dom=new JSDOM('<div id="root"></div>',{runScripts:'outside-only',pretendToBeVisual:true});
+  const w=dom.window,requests=[],finished=[],callbacks=new Map();
+  let started=0,stopped=0,time=0,id=0;
+  const element=selector=>w.document.querySelector(selector);
+  async function until(done) {
+    for(let n=0;n<180&&!done();n++){
+      const work=[...callbacks.values()];
+      callbacks.clear();
+      time+=50;
+      for(const fn of work)fn(time);
+      await new Promise(resolve=>setTimeout(resolve,2));
+    }
+    assert.ok(done(),w.document.body.textContent);
+  }
+  w.WebGL2RenderingContext=class {};
+  w.HTMLCanvasElement.prototype.transferControlToOffscreen=()=>({});
+  w.ResizeObserver=class {observe(){} disconnect(){}};
+  w.Worker=class {
+    constructor(){started++;}
+    postMessage(){queueMicrotask(()=>this.onmessage?.({data:'ready'}));}
+    terminate(){stopped++;this.onmessage=null;}
+  };
+  w.requestAnimationFrame=fn=>{callbacks.set(++id,fn);return id;};
+  w.cancelAnimationFrame=id=>callbacks.delete(id);
+  w.fetch=async url=>{
+    requests.push(url);
+    return url.endsWith('.json') ? Response.json({Bir:[0,0,3,.48]}) : new Response(new Uint8Array(3*195*2));
+  };
+  w.complete=id=>finished.push(id);
+  w.eval(await playerSource());
+  t.after(()=>{w.dispose();w.close();});
+  w.show(null,null,true);
+  await until(()=>element('.sign-poster'));
+  assert.equal(element('canvas'),null);
+  assert.equal(started,0);
+  assert.deepEqual(requests,[]);
+  w.show(1,'Tushunmadim',true);
+  await until(()=>finished.includes(1));
+  assert.equal(started,0);
+  w.show(2,'Bir bir',true);
+  await until(()=>element('.avatar-surface canvas'));
+  await until(()=>finished.includes(2)&&element('.sign-poster'));
+  assert.equal(started,1);
+  assert.equal(stopped,1);
+  assert.equal(element('canvas'),null);
+  assert.equal(callbacks.size,0);
+});
 
 test('failed sign media releases live replies while intentional pauses keep their place', async t => {
   const dom = new JSDOM('<div id="root"></div>',{runScripts:'outside-only',pretendToBeVisual:true});

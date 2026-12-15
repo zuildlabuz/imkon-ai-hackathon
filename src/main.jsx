@@ -103,6 +103,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
  const [voiceError,setVoiceError]=useState('');
  const [voiceBlocked,setVoiceBlocked]=useState(false);
  const [live,setLive]=useState(false),[liveStatus,setLiveStatus]=useState(''),[cameraMode,setCameraMode]=useState('camera'),[utterance,setUtterance]=useState(null);
+ const [cameraActive,setCameraActive]=useState(false);
  const [pendingSigns,setPendingSigns]=useState(0);
  const voiceQueue=useRef([]), signsQueue=useRef([]), activeSigns=useRef(null);
  function showSigns(text,queue=false) {
@@ -322,6 +323,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
        <section className="meeting-panel workspace-sidebar">
          {cameraMode==='camera'?
            <UzbekSignCamera speaking={Boolean(speakingId)} live={live} autoVoice onPhrase={signMessage}
+             onCameraActiveChange={setCameraActive}
              voiceStatus={voiceStatus} lastSign={live && !speakingId ? null : lastSign} replay={()=>playVoice(lastSign.text,lastSign.id)}
              onSample={text=>showSigns(text,live)} onFile={()=>setCameraMode('file')}/>:
            <><button className="room-link return-camera" onClick={()=>setCameraMode('camera')}><ChevronLeft size={18}/> Kameraga qaytish</button>
@@ -333,7 +335,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
            <span className={cn('device-state',(live&&!micError||recording)&&'is-on')}>{micState}</span>
          </header>
          <div className="reply-stage">
-           <SignPlayback cameraActive={live} utterance={utterance} onFinish={finishSigns}
+           <SignPlayback cameraActive={live || cameraActive} utterance={utterance} onFinish={finishSigns}
              queued={pendingSigns} onRest={id=>setUtterance(item=>item?.id===id?null:item)}/>
          </div>
          <div className="turn-status">

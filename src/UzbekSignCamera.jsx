@@ -2,8 +2,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {BookOpen, Camera, ChevronDown, Hand, LoaderCircle, Plus, RefreshCw, Send, Video, VideoOff, Volume2} from 'lucide-react';
 import {createSignCollector, MAX_DURATION_MS, trackedHand} from './uzsl';
 import {createSignTurn} from './sign-turn.js';
-import {cameraMeter,traceCamera} from './camera-diagnostics.js';
-import {cameraFrames} from './camera-frames.js';
+import {cameraDebug,cameraInspector,cameraMeter,traceCamera} from './camera-diagnostics.js';
+import {watchFrames} from './camera-frames.js';
 import {createUzslEngine} from './uzsl-runtime';
 import {confirmForConversation} from './sign-playback';
 import {withDeadline} from './with-deadline.js';
@@ -16,6 +16,7 @@ const hints = {
   face:'Yuzingiz ko‘rinmayapti. Kameraga qarang va yaqinroq keling.',
   dark:'Tasvir qorong‘i. Yuz va qo‘llaringizga old tomondan yorug‘lik tushsin.',
   focus:'Barmoqlar aniq ko‘rinmayapti. Linzani arting va sekinroq ishora qiling.',
+  slow:'Kamera tahlili kechikyapti. Boshqa kamera oynalarini yoping.',
   far:'Kameraga yaqinroq keling. Yuzingiz va ikkala qo‘lingiz ko‘rinsin.',
   hands:'Qo‘l ko‘rinmayapti. Qo‘lingizni ko‘krak balandligiga ko‘taring.',
   capturing:'Harakat ko‘rinyapti. Tugatgach, bir zum to‘xtang.',
@@ -51,7 +52,12 @@ function drawHands(canvas, video, result) {
   }
 }
 
-export default function UzbekSignCamera({onPhrase, speaking = false, live = false, autoVoice = false, onFile, onSample, lastSign, voiceStatus, replay, compact=false, onToggle, disabled=false, cameraIssue='', onCameraError}) {
+export default function UzbekSignCamera({onPhrase, speaking = false, live = false, autoVoice = false, onFile, onSample, lastSign, voiceStatus, replay, compact=false, onToggle, disabled=false, cameraIssue='', onCameraError, onCameraActiveChange}) {
+  const inspector=useRef(null);
+  const diagnostics=cameraDebug && <details className="camera-inspector">
+    <summary>Kamera diagnostikasi</summary>
+    <pre ref={inspector}/>
+  </details>;
   const video = useRef(null), canvas = useRef(null), review = useRef(null), capture = useRef(null);
   const [manualCamera, setManualCamera] = useState(false), [retry, setRetry] = useState(0);
   const [paused,setPaused] = useState(false), [expand,setExpand] = useState(false);
@@ -59,6 +65,11 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
   useEffect(()=>{setPaused(false);setManualCamera(false);},[live]);
   const [ready, setReady] = useState(false), [error, setError] = useState('');
   const [status, setStatus] = useState('Kamera ruxsati kutilmoqda…'), [progress, setProgress] = useState(0);
+  useEffect(()=>{
+    if (!enabled || error || !onCameraActiveChange) return;
+    onCameraActiveChange(true);
+    return ()=>onCameraActiveChange(false);
+  },[enabled,error,onCameraActiveChange]);
   const [candidate, setCandidate] = useState(null), [phrase, setPhrase] = useState(''), [editError, setEditError] = useState('');
   const [partial,setPartial]=useState('');
   const [showGuide, setShowGuide] = useState(false);
@@ -114,30 +125,34 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
     setReady(false); setError(''); setCandidate(review.current); setProgress(0);
     if (!enabled) return;
     setStatus('Kamera ruxsati kutilmoqda…');
-    const collector = createSignCollector({continuous:auto}), checks = new AbortController();
-    const frames=cameraFrames(), meter=cameraMeter();
+    const diagnose=cameraInspector(inspector.current);
+    const collector = createSignCollector({continuous:auto,diagnose}), checks = new AbortController();
+    const meter=cameraMeter();
+    let frames,frameCount,captureMs,queueMs;
     const turn=createSignTurn(setPartial,text=>{
       if(!conversation.current.autoSpeak || canceled || document.hidden || guiding.current)return;
       feedbackUntil=performance.now()+900;
       setStatus(hints.sent);
+      diagnose?.('automatic');
       traceCamera('automatic',{words:text.split(' ').length});
       conversation.current.onPhrase(text,true,true);
     });
     capture.current = {
-      reset(){turn.reset();frames.clear();collector.reset();},
+      reset(){turn.reset();frames?.clear();collector.reset();},
       clearForGuide(){
-        engine?.reset?.();turn.reset();frames.clear();collector.reset();generation++;resultTimes=[];noHandsSince=null;
+        engine?.reset?.();turn.reset();frames?.clear();collector.reset();generation++;resultTimes=[];noHandsSince=null;
         lastResult=performance.now();frameTime=-Infinity;
       }
     };
     const preview = video.current, overlay = canvas.current;
     let canceled = false, generation = 0, stream, engine, tracking, predicting;
-    let raf = 0, frameTime = -Infinity, lastUi = -Infinity, failures = 0, feedbackUntil = 0, analyzing = false;
+    let frameTime = -Infinity, lastUi = -Infinity, failures = 0, feedbackUntil = 0, analyzing = false;
     let lastResult = 0, trackingGeneration = 0, lastPhase, reduceInput = false;
     let resultTimes = [], noHandsSince = null, slow = false;
+    let jobStart=0,overloaded=false;
     function release() {
-      turn.reset();frames.clear(); capture.current=null;
-      cancelAnimationFrame(raf);
+      turn.reset();frames?.clear(); capture.current=null;
+      frames?.stop();
       checks.abort();
       if (stream && preview.srcObject === stream) {
         preview.srcObject = null;
@@ -152,6 +167,7 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
     function fail(message) {
       if (canceled) return;
       canceled = true;
+      diagnose?.('camera',{status:'failed'});
       release(); setError(message); setReady(false); setProgress(0); setStatus('Kamera to‘xtadi.');
       onCameraError?.(message);
     }
@@ -162,12 +178,17 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
       analyzing=true;setStatus(hints.analyzing);setProgress(0);
       const canSpeak=()=>lag<1200 && performance.now()-started<2200 && !guiding.current && !canceled &&
         !document.hidden && version===generation && conversation.current.autoSpeak && conversation.current.epoch===liveEpoch;
+      diagnose?.('checking',false);
       predicting=engine.predict(clip.sequence,clip.body).then(async value=>{
         if(canceled)return;
+        let rejection='confirmation-failed';
         if(value?.score>=.95 && !value.reviewOnly && canSpeak()) {
-          const ok=await confirmForConversation(engine.predict,value,clip,checks.signal).catch(()=>false);
+          diagnose?.('checking',true);
+          const ok=await confirmForConversation(engine.predict,value,clip,checks.signal,
+            diagnose ? reason=>{rejection=reason;} : undefined).catch(()=>false);
           if(canceled)return;
           if(ok && canSpeak()) {
+            diagnose?.('decision',{accepted:true,label:value.label,ms:Math.round(performance.now()-started)});
             traceCamera('verified',{ms:Math.round(performance.now()-started),duration:Math.round(clip.elapsed)});
             turn.verified(value.text,clip,liveEpoch);
             return;
@@ -176,6 +197,10 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
         // Don't join verified signs across an unintelligible gap. A missed
         // negation or other modifier could change the sense of the sentence.
         turn.reset();
+        diagnose?.('decision',{accepted:false,ms:Math.round(performance.now()-started),
+          reason:!value?'no-candidate':value.reviewOnly?'review-only':!(value.score>=.95)?'low-confidence':
+            lag>=1200?'stale-frame':performance.now()-started>=2200?'stale-prediction':
+            !canSpeak()?'inactive':rejection});
         traceCamera(value?'review':'unknown',{duration:Math.round(clip.elapsed),score:value?.score?.toFixed(2),
           agreed:!!value?.agreed,reference:!!value?.reference,reviewOnly:!!value?.reviewOnly,eligible:canSpeak()});
         if(queuedClip)return;
@@ -195,6 +220,10 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
     function receive(result) {
       if (canceled || document.hidden || !engine || trackingGeneration!==generation) return;
       lastResult = performance.now();
+      const workMs=lastResult-jobStart;
+      if (workMs>210) overloaded=true;
+      else if(workMs<165) overloaded=false;
+      if (workMs>340) reduceInput=true;
       resultTimes.push(lastResult);
       if (resultTimes.length>8) resultTimes.shift();
       // Ignore initialization and isolated slow frames. Avoid oscillating
@@ -203,7 +232,7 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
         const windowMs=lastResult-resultTimes.at(-5);
         if (windowMs>1000) slow=true;
         if (windowMs>660) reduceInput=true;
-        else if (windowMs<430) reduceInput=false;
+        else if (windowMs<430 && !overloaded) reduceInput=false;
       }
       const tooSlow = resultTimes.length===8 && lastResult-resultTimes[0]>MAX_DURATION_MS;
       const lag=preview.currentTime*1000-frameTime;
@@ -213,11 +242,15 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
       // available until a complete new gesture supersedes it. Manual
       // practice and edits to a draft still wait for explicit confirmation.
       const waiting = guiding.current || ((analyzing || !!review.current) && !conversation.current.autoSpeak);
+      const started=diagnose && performance.now();
       const clip = collector.push(result, frameTime, waiting, conversation.current.live);
       meter(result, clip.phase, lag, slow);
+      diagnose?.('frame',{result,phase:clip.phase,time:frameTime,lag,workMs,overloaded,
+        captureMs,queueMs,bufferMs:performance.now()-started,totalFrames:frameCount,
+        width:preview.videoWidth,height:preview.videoHeight});
       if (result.leftHandLandmarks?.length===21 || result.rightHandLandmarks?.length===21) noHandsSince=null;
       else noHandsSince??=lastResult;
-      if (waiting) return;
+      if (waiting || clip.ignored) return;
       if (clip.sequence) {
         const job={clip,lag,issue:result.cameraIssue,version:generation,liveEpoch:conversation.current.epoch,started:lastResult};
         if(analyzing) {
@@ -250,32 +283,28 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
         }
       }
     }
-    function tick() {
-      if (canceled) return;
-      raf = requestAnimationFrame(tick);
-      if (document.hidden || guiding.current) return;
-      if (performance.now()-lastResult > 10000) {
-        fail('Kamera tasviri yangilanmayapti. Kamerani qayta yuklang.');
-        return;
-      }
-      if (preview.readyState < 2) return;
-      const input=frames.next(preview,!!tracking,(slow||reduceInput) && !analyzing && !review.current);
-      if (!input) return;
+    function tick(input) {
       frameTime=input.time;
+      frameCount=input.count;
+      jobStart=performance.now();
+      queueMs=jobStart-input.observedAt;
+      captureMs=Number.isFinite(input.captureTime) && input.captureTime<=input.observedAt
+        ? input.observedAt-input.captureTime : null;
       trackingGeneration = generation;
-      tracking = withDeadline(() => engine.track(input.frame,reduceInput,slow), checks.signal, 10000, 'Kamera tahlili kechikdi.')
+      tracking = withDeadline(() => engine.track(input.frame,reduceInput,slow,frameTime), checks.signal, 10000, 'Kamera tahlili kechikdi.')
         .then(() => { failures = 0; })
         .catch(() => {
           if (++failures >= 3) fail('Kuzatuv uzildi. Kamerani qayta yuklang.');
         })
         .finally(() => { tracking = null; });
+      return tracking;
     }
     async function setup() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera uchun localhost yoki HTTPS orqali oching.');
         stream = await withDeadline(async active => {
           const acquired = await navigator.mediaDevices.getUserMedia({
-            video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},audio:false
+            video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false
           });
           // A permission prompt can still resolve after timeout, retry or unmount.
           if (active.aborted) {
@@ -294,21 +323,26 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
           track.applyConstraints({...track.getConstraints?.(),advanced:[Object.fromEntries(automatic.map(k=>[k,'continuous']))]}).catch(()=>{});
         }
         preview.srcObject = stream;
+        diagnose?.('camera',{status:'starting'});
         setStatus('Kamera tasviri ochilmoqda…');
         // Load the local model while the first video frame is being decoded.
         await Promise.all([
           withDeadline(() => preview.play(), checks.signal, 10000, 'Kamera tasviri ochilmadi. Qayta urinib ko‘ring.').then(()=>{
             if (!canceled) setStatus('O‘zbek imo-ishora modeli yuklanmoqda…');
           }),
-          createUzslEngine(receive, checks.signal, true).then(active=>{
+          createUzslEngine(receive, checks.signal, true,diagnose).then(active=>{
             if (canceled) return active.close();
             engine=active;
           })
         ]);
         if (canceled) { release(); return; }
         lastResult = performance.now();
+        diagnose?.('camera',{status:'ready',width:preview.videoWidth,height:preview.videoHeight});
+        diagnose?.('models',{status:'ready',provider:'wasm',threads:1});
         traceCamera('ready',{width:preview.videoWidth,height:preview.videoHeight});
-        setReady(true); setStatus(hint('ready')); raf = requestAnimationFrame(tick);
+        setReady(true); setStatus(hint('ready'));
+        frames=watchFrames(preview,tick,()=>!canceled && !document.hidden && !guiding.current,
+          ()=>fail('Kamera tasviri yangilanmayapti. Kamerani qayta yuklang.'));
       } catch (cause) {
         const messages = {
           NotAllowedError:'Kameraga ruxsat berilmadi. Brauzer sozlamasidan ruxsat bering.',
@@ -320,7 +354,7 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
     }
     function visibilityChanged() {
       if (canceled) return;
-      engine?.reset?.(); turn.reset(); queuedClip=null; frames.clear(); generation++; resultTimes=[]; noHandsSince=null; collector.reset(); feedbackUntil = 0;
+      engine?.reset?.(); turn.reset(); queuedClip=null; frames?.clear(); generation++; resultTimes=[]; noHandsSince=null; collector.reset(); feedbackUntil = 0;
       lastResult = performance.now(); frameTime = -Infinity;
       setProgress(0);
       if (engine && !analyzing) setStatus(hint('ready'));
@@ -364,6 +398,7 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
   const idle = !enabled || [hint('ready'),hint('release'),hints.rest,hints.sent].includes(status);
   const cameraStatus = partial ? partial+' …' : idle && voiceStatus ? voiceStatus : enabled ? status : 'Tanilgan ishora ovozda aytiladi.';
   if(compact)return <section className="self-camera" aria-label="Sizning kamerangiz">
+    {enabled&&diagnostics}
     <div className="self-feed">
       <video ref={video} muted autoPlay playsInline hidden={!enabled||!!error} aria-label="O‘z kamera tasviringiz"/>
       <canvas ref={canvas} aria-hidden="true" hidden={!enabled||!!error}/>
@@ -391,6 +426,7 @@ export default function UzbekSignCamera({onPhrase, speaking = false, live = fals
   </section>;
 
   return <section className="uzsl-camera" aria-labelledby="uzsl-heading">
+    {enabled&&diagnostics}
     <header className="turn-heading">
       <div><span className="turn-icon"><Hand size={22}/></span><h2 id="uzsl-heading">Ishoradan ovozga</h2></div>
       <span className={'device-state'+(ready?' is-on':'')}>{ready?'Kamera yoniq':enabled&&!error?'Ulanmoqda':'Kamera o‘chiq'}</span>
