@@ -7,12 +7,14 @@
     "dev": "vite --host 127.0.0.1 --port 4178",
     "build": "node scripts/clean-build.mjs && vite build && node scripts/build-worker.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4178",
-    "test": "node scripts/test-ui.mjs && node scripts/test-camera.mjs && node --test worker/index.test.mjs src/gestures.test.mjs"
+    "test": "node scripts/test-ui.mjs && node scripts/test-camera.mjs && node scripts/test-uzsl-camera.mjs && node --test worker/index.test.mjs src/gestures.test.mjs src/uzsl.test.mjs"
   },
   "dependencies": {
+    "@mediapipe/holistic": "^0.5.1675471629",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@supabase/supabase-js": "^2.86.0",
     "lucide-react": "^0.546.0",
+    "onnxruntime-web": "^1.24.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

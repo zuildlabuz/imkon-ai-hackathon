@@ -10,6 +10,7 @@ __pycache__/
 .dev.vars
 .wrangler/
 .sites-runtime/
+.uzslr-build/
 
 # Also ignore local dependency links used for verification.
 node_modules

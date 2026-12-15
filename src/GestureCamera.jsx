@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Video,VideoOff,Hand,LoaderCircle,ShieldCheck,RefreshCw,MoveHorizontal,CheckCircle2} from 'lucide-react';
-import {createHandInterpreter} from './gestures';
+import {createHandInterpreter,isTaskBundle} from './gestures';
 const connections=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 export default function GestureCamera({onGesture}){
  const video=useRef(),canvas=useRef(),media=useRef(),frame=useRef(),alive=useRef(false),cb=useRef(onGesture),starting=useRef(false);
@@ -25,7 +25,7 @@ export default function GestureCamera({onGesture}){
    const [{FilesetResolver,GestureRecognizer,HandLandmarker},response]=await Promise.all([import('@mediapipe/tasks-vision'),fetch('/vision/gesture_recognizer.task',{signal:abort.signal,cache:'no-cache'})]);
    if(!response.ok)throw new Error('Model fayli yuklanmadi ('+response.status+').');
    const bytes=new Uint8Array(await response.arrayBuffer());
-   if(bytes.length<1000000||bytes[0]!==0x50||bytes[1]!==0x4b)throw new Error('Model fayli noto‘g‘ri. Sahifani yangilab, qayta urinib ko‘ring.');
+   if(!isTaskBundle(bytes))throw new Error('Model fayli noto‘g‘ri. Sahifani yangilab, qayta urinib ko‘ring.');
    if(canceled)return;setStatus('Tanish dvigateli ishga tushmoqda…');
    let lastError;
    for(const attempt of landmarksOnly?[]:[{module:true,delegate:'GPU'},{module:false,delegate:'CPU'}]){

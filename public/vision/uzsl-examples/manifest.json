@@ -1,0 +1,259 @@
+{
+  "source": {
+    "repository": "https://github.com/akkomron/uzslr-isolated-dynamic",
+    "commit": "23c8bdcac9fedde497626656d3656e8ff7477208",
+    "license_source": "https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md"
+  },
+  "examples": [
+    {
+      "label": "assalomu_alaykum",
+      "sha256": "a44e647825f87278b2c0e23a42b5a7f7b975ef6598a83afbfe00cc488c90424e",
+      "bytes": 205686
+    },
+    {
+      "label": "bahor",
+      "sha256": "c5140f48dd8f5dd9799de6475bebc900995f5999e8bb39b1d072896071dfaf61",
+      "bytes": 198165
+    },
+    {
+      "label": "birga",
+      "sha256": "edfce9f93e23601e5d262cd54f3c735aae7f747724d126faa21782cbe077e9c2",
+      "bytes": 206961
+    },
+    {
+      "label": "bo'sh",
+      "sha256": "784e91806957ee5f1a780c951052f1b9a3e95d5e78282d66ac56284508c775ff",
+      "bytes": 184059
+    },
+    {
+      "label": "bosh_kiyim",
+      "sha256": "d6969c6ee6737a8553b61a73d8d2ce074494b8a621d75d0980a70b50456c4714",
+      "bytes": 186912
+    },
+    {
+      "label": "boshlanishi",
+      "sha256": "21ca760f2f6513345d031a50247fb8099ddacb2f765c1221de6ec9b1913c489d",
+      "bytes": 199648
+    },
+    {
+      "label": "bozor",
+      "sha256": "62a0f92fd4dcc096af0df9c5143b7719737c2547195ebfbd35dcebebd3ef7762",
+      "bytes": 175224
+    },
+    {
+      "label": "eshik",
+      "sha256": "db7bca386677dbe1a027658294d1969732404e6a55657677a621b6d1c3aaba5b",
+      "bytes": 177589
+    },
+    {
+      "label": "futbol",
+      "sha256": "c7f935a545b90cbc9b5bf62a7bdea1cbab919540ca5901d1c2249ee5e9a79303",
+      "bytes": 191136
+    },
+    {
+      "label": "iltimos",
+      "sha256": "734f7640890b6744573be0ec16b78f7f4db99942688b3afe3affd1435ae729b9",
+      "bytes": 159403
+    },
+    {
+      "label": "internet",
+      "sha256": "a5fd7f8fdd6d8ff0b7c5e6f9479187c2b90927e9141f08901dea5fb77b67ece7",
+      "bytes": 189826
+    },
+    {
+      "label": "javob",
+      "sha256": "73f56a48af03cadd2ddbf8c1d13226f88f539fa67428517ab5f14f3b8154b78d",
+      "bytes": 160249
+    },
+    {
+      "label": "jismoniy_tarbiya",
+      "sha256": "5b4f4d00643360b9b9668b91db3abb9d2eb5f5c1de7ddc02dfbd685212c4cec4",
+      "bytes": 169321
+    },
+    {
+      "label": "karam",
+      "sha256": "e74218b1126d283aca90a677941a2519ac25adebee6cb3c138b515f9f4fde519",
+      "bytes": 190460
+    },
+    {
+      "label": "kartoshka",
+      "sha256": "01b04b51e2105ced4fc56655124bbc3b2a31f42ed2017fc2d1fc6f13f6f9db4c",
+      "bytes": 188958
+    },
+    {
+      "label": "kichik",
+      "sha256": "2aefcb46765e6e114ecc87dc4106d37cf0c66ca10fa03c1f2f62e16612383698",
+      "bytes": 175103
+    },
+    {
+      "label": "kitob",
+      "sha256": "d35ba86ae55128311bf180ee1161a642ac3400ec4a4277129a6c9d20c2572b7b",
+      "bytes": 174846
+    },
+    {
+      "label": "ko'prik",
+      "sha256": "0dc0cecb396b3acdaac173448455ace10df598111b6ddc2ca08a23b708d8663d",
+      "bytes": 170431
+    },
+    {
+      "label": "likopcha",
+      "sha256": "ece1ba7562683d00f2a36454aeacbd707ded9593365ee08492797175b1926368",
+      "bytes": 168508
+    },
+    {
+      "label": "maktab",
+      "sha256": "f7075680b99d66cd5695a580c7f1a15ccd399c22972b3ef72f20bf5bf8f4375c",
+      "bytes": 156536
+    },
+    {
+      "label": "mehmonxona",
+      "sha256": "b6b2e7fd8948a64efcfbb185dced4080f5c4503c5018a6a60886359617341026",
+      "bytes": 168358
+    },
+    {
+      "label": "mehribon",
+      "sha256": "a4e971f3f51dcce6bbc1f7f04dd7f2ce876d3d2e4c20c7427c3a51db67d157ce",
+      "bytes": 180978
+    },
+    {
+      "label": "metro",
+      "sha256": "890e05cb07e0f9d779f071b7d63e927cea3b8cabbdde82fbb463c288d599de59",
+      "bytes": 225153
+    },
+    {
+      "label": "musiqa",
+      "sha256": "22fecba32a19893740fd2c72ff03759d387fa197ad3099fce6f14886cd5323b0",
+      "bytes": 247175
+    },
+    {
+      "label": "o'simlik_yog'i",
+      "sha256": "248c2773c2a8a992cb5aae4a27a347c315b9bc2b644442546c5652458b38a29e",
+      "bytes": 192399
+    },
+    {
+      "label": "o'ynash",
+      "sha256": "3090d69fb03c82bf9e4d01ebf8d9c762cc1b67b8cb982c63f33f4adc911ebca1",
+      "bytes": 204118
+    },
+    {
+      "label": "ochish",
+      "sha256": "01f67f9e982d8df10b9e91c33aecd5d972ed3b0e7d0b438560b6f461b3b28f76",
+      "bytes": 177037
+    },
+    {
+      "label": "ot",
+      "sha256": "1dcc094ea7ef1cd0f0277492d58d2f058847e27479df935ebef82bed63e90057",
+      "bytes": 152682
+    },
+    {
+      "label": "ovqat_tayyorlash",
+      "sha256": "df0c13ec8f967acfe88ea9f9c2a53a4442af52637430248a189a8f0c85a6fd0d",
+      "bytes": 165148
+    },
+    {
+      "label": "oxiri",
+      "sha256": "3b8379b47666d0e68e7ed9e4fddb1eb972368a667039fa36e2b6c4f45767cc18",
+      "bytes": 171343
+    },
+    {
+      "label": "poezd",
+      "sha256": "9700af5571625d9ec2fa69927defb472c1b54c37b9fe07152216007072778ae2",
+      "bytes": 190477
+    },
+    {
+      "label": "pomidor",
+      "sha256": "e4db0a8f6db09cc5d5fc3c275c0957c1cf1f696a7221b338b8c2fa8f9b7b6dbb",
+      "bytes": 174459
+    },
+    {
+      "label": "qidirish",
+      "sha256": "02d9e5f78345c3e656f9672e1c14ec65952714225ac15f90c7a6d38b7997e428",
+      "bytes": 199809
+    },
+    {
+      "label": "qish",
+      "sha256": "a4522bf3083725289e96653719c10097fbe81d89ce1aae76a83f68b1dda0703a",
+      "bytes": 163713
+    },
+    {
+      "label": "qo'ziqorin",
+      "sha256": "8e945a4c4c6c0ad1c76696879321e05ee079bdda7aefef8f9e2fc8e581683c19",
+      "bytes": 175708
+    },
+    {
+      "label": "qor",
+      "sha256": "b9e4064e3a38e3b8ef5d0f7ed6171dc951ba93853f14603275b5827640ff086e",
+      "bytes": 203926
+    },
+    {
+      "label": "qorong'i",
+      "sha256": "d99e9b3f84c544a9ff3ab5b1d12e17e1844fd2a166c044253b85586c9490d124",
+      "bytes": 193857
+    },
+    {
+      "label": "quyon",
+      "sha256": "f5241bbb8cdb17cf46981245473b516cde200c3ecbe439fd2947274880510484",
+      "bytes": 179357
+    },
+    {
+      "label": "restoran",
+      "sha256": "9e042eab43bf4a6012678e5477f04398fd6b9618108a768404141d933c1b4182",
+      "bytes": 180132
+    },
+    {
+      "label": "sariyog'",
+      "sha256": "8a066f0dc0edbeef3c75d698a540446f8429f2139ea664729a132d10a4d8ec5c",
+      "bytes": 173525
+    },
+    {
+      "label": "shokolad",
+      "sha256": "54961b40ebc2c62e3b2079d1a6e0cf3ae1872fc1d65007a3bd4900c90f4f29b1",
+      "bytes": 187435
+    },
+    {
+      "label": "sovun",
+      "sha256": "7695ffee4a1e22cd94350a31177215d1633c536e33ac94600bd9cedb848526d2",
+      "bytes": 174305
+    },
+    {
+      "label": "stakan",
+      "sha256": "49476381a69091576c17c9c3ece86d553dd9caf860dd7d7529afd2562422a3a3",
+      "bytes": 170136
+    },
+    {
+      "label": "televizor",
+      "sha256": "8f24d52e19628ee0571a37b0a8703615ac518b697be833c4237fd6222c9904b4",
+      "bytes": 185822
+    },
+    {
+      "label": "tosh",
+      "sha256": "535d08bb0bbf2ef7a39c9e30394fe101f659f78bb831fac81070156de2e1d58c",
+      "bytes": 166228
+    },
+    {
+      "label": "toza",
+      "sha256": "7f4f46c6145867dfbe6fc2730518f716039c8fe7958b144b5f3fbb56c0847cf9",
+      "bytes": 160951
+    },
+    {
+      "label": "turish",
+      "sha256": "5343b1b8ae8142af5a26ae89fbac4eb415a1ff73b28358792c5e396d8feac23c",
+      "bytes": 157866
+    },
+    {
+      "label": "yomg'ir",
+      "sha256": "0b0db76f1c53f5319a22e27cb87f32c12df3dcb58af6f4036fd4b7dceb76e37c",
+      "bytes": 178078
+    },
+    {
+      "label": "yopish",
+      "sha256": "d6332bc4bb91e1a09a30bf1a66a058d4c509496fa0449092d6de7249836dd68e",
+      "bytes": 149895
+    },
+    {
+      "label": "yordam_berish",
+      "sha256": "cdaa19462f81fe00f100ee87d8f18dde82612b024e6fa597de44766c17d5483a",
+      "bytes": 187001
+    }
+  ]
+}

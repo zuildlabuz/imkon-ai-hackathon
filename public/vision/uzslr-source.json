@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/akkomron/uzslr-isolated-dynamic",
+  "commit": "23c8bdcac9fedde497626656d3656e8ff7477208",
+  "license_source": "https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md",
+  "name": "UzSLR isolated dynamic Uzbek signs",
+  "classes": 50,
+  "frames": 32,
+  "channels": 708,
+  "onnx_sha256": "bc688879692161eedcbd919e754ebd6f08db66b0d1fae90b463ba1243bba3b97",
+  "weights_sha256": "af1880b34f2fd06d31159c4aa3ed753031961f06a5523da7972c7576c8e49065",
+  "license": "MIT (author Hugging Face Space metadata)",
+  "limitations": "50 isolated signs; no unknown class; not continuous sign language translation"
+}

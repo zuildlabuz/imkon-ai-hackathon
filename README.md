@@ -1,5 +1,13 @@
 # Imkon AI — Zuild Team
 
+## O‘zbek imo-ishora integratsiyasi — 2026-12-15
+
+Asosiy kamera endi umumiy 7 qo‘l holati o‘rniga UzSLR’ning **50 ta alohida o‘zbekcha dinamik ishora** modelidan foydalanadi. 32 kadr, ikki qo‘l va yuz nuqtalari MediaPipe Holistic bilan qurilmada yig‘iladi; CNN/Transformer modeli ONNX Runtime Web orqali shu brauzerda bajariladi. Tasvir va nuqtalar serverga yuborilmaydi. Har bir natija foydalanuvchi tasdiqlagandan keyin ovozga yoki matnga uzatiladi. Lug‘atdagi 50 skelet GIF namunasini ko‘rish mumkin.
+
+Bu 50 so‘zli yopiq lug‘at; uzluksiz gap tarjimasi, barcha o‘zbekcha ishoralar yoki lug‘atdan tashqari harakatlarni ishonchli rad qilish modeli emas. Qo‘llarni kadrdan tushirish yangi ishorani boshlaydi. Model ishonchi real aniqlik foizi emas. Haqiqiy ishora foydalanuvchilari bilan kamera aniqligi hali o‘lchanmagan.
+
+Manbalar, faol bazalar, cheklovlar va tekshiruvlar: [UZSL-INTEGRATION.md](UZSL-INTEGRATION.md). Pastdagi avvalgi 7 holatga oid tavsiflar eski kamera moduliga tegishli; u regressiya testlari uchun saqlangan.
+
 Inklyuziv muloqot: matn, ovoz va kameradagi asosiy qo‘l holatlari.
 
 **Sayt:** https://imkon.zuildlab.uz

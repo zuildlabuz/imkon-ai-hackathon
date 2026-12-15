@@ -1,0 +1,22 @@
+import {build} from 'esbuild';
+import {JSDOM,VirtualConsole} from 'jsdom';
+import assert from 'node:assert/strict';
+const mock=`export async function createUzslEngine(callback){window.__engines++;return {async track(){callback(window.__frame)},async predict(){window.__predictions++;return window.__prediction},async close(){window.__closed++}}}`;
+const output=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import Camera from './src/UzbekSignCamera.jsx';window.__root=createRoot(document.getElementById('root'));window.__root.render(<Camera onGesture={value=>window.__events.push(value)}/>);`,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'uzsl-engine-fixture',setup(b){b.onResolve({filter:/uzsl-runtime$/},()=>({path:'runtime',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:mock,loader:'js'}));}}],logLevel:'silent'});
+const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
+const dom=new JSDOM('<div id="root"></div>',{url:'https://imkon.test',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
+w.__engines=0;w.__predictions=0;w.__closed=0;w.__events=[];w.__prediction={label:'kitob',text:'kitob',score:.96};
+const point={x:.5,y:.6,z:0};w.__frame={faceLandmarks:Array.from({length:468},()=>point),leftHandLandmarks:Array.from({length:21},()=>point),rightHandLandmarks:Array.from({length:21},()=>point)};
+let clock=0,permission=0,stopped=0,nextId=0;const callbacks=new Map();w.performance.now=()=>clock;
+w.requestAnimationFrame=cb=>{callbacks.set(++nextId,cb);return nextId};w.cancelAnimationFrame=id=>callbacks.delete(id);
+w.navigator.mediaDevices={getUserMedia:async()=>{permission++;return {getTracks:()=>[{stop(){stopped++}}]}}};
+w.HTMLMediaElement.prototype.play=async()=>{};Object.defineProperty(w.HTMLMediaElement.prototype,'readyState',{get:()=>4});Object.defineProperty(w.HTMLMediaElement.prototype,'currentTime',{get:()=>clock/1000});w.HTMLCanvasElement.prototype.getContext=()=>null;
+const wait=()=>new Promise(r=>setTimeout(r,10));w.eval(output.outputFiles[0].text);await wait();await wait();
+assert.equal(permission,1);assert.equal(w.__engines,1);
+for(let i=0;i<35;i++){clock+=80;const scheduled=[...callbacks.values()];callbacks.clear();for(const cb of scheduled)cb(clock);await wait();}
+assert.equal(w.__predictions,1);assert.deepEqual(w.__events,[],'model output must not be spoken without confirmation');
+assert.match(w.document.querySelector('.uzsl-candidate').textContent,/kitob/);
+const confirm=w.document.querySelector('.uzsl-candidate button');confirm.click();await wait();assert.deepEqual(w.__events,['kitob.']);assert.equal(confirm.disabled,true);
+w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wait();assert.equal(callbacks.size,0);assert.ok(stopped);assert.equal(w.__closed,1);
+assert.equal(w.document.querySelector('.uzsl-candidate'),null);assert.deepEqual(errors,[]);
+w.__root.unmount();dom.window.close();console.log('PASS: Uzbek camera capture, confirmation, duplicate suppression and camera/model cleanup.');

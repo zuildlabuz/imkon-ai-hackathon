@@ -74,3 +74,6 @@ export function createHandInterpreter(){
   return {handCount:hands.length,candidate:best?{...best,label:gestureLabels[best.category]}:null,event,moving};
  };
 }
+
+// Official MediaPipe task ZIPs may start with zero-byte alignment padding.
+export function isTaskBundle(bytes){return !!bytes&&bytes.length>1000000&&bytes.slice(0,16).some((b,i,head)=>b===0x50&&head[i+1]===0x4b&&head[i+2]===3&&head[i+3]===4);}
