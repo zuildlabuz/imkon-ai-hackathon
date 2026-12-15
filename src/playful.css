@@ -15,3 +15,21 @@ html[data-contrast=true]{color:#183b72}html[data-contrast=true] p,html[data-cont
 @media(max-width:640px){.enhanced-camera{height:330px}.gesture-guide p{font-size:16px}.vision-state .camera-model-status{font-size:14px}.gesture-result>span{font-size:17px}}
 /* Official Imkon AI mark supplied by the project owner. */
 .brand-icon,.footer .brand-icon,.workspace-header .brand-icon,.login-content .brand-icon{background:transparent!important;box-shadow:none!important;border:0!important;transform:none!important;width:48px;height:48px;border-radius:0;overflow:visible;color:inherit}.brand-icon img{width:48px;height:48px;object-fit:contain;display:block;max-width:none}.brand{gap:9px}.brand-ai{background:linear-gradient(120deg,#078bbd,#8a24ec);background-clip:text;-webkit-text-fill-color:transparent}.tiny-brand{background:transparent;border:0;border-radius:0}.tiny-brand img{object-fit:contain}.workspace-header .brand-icon,.workspace-header .brand-icon img{width:43px;height:43px}.login-content>.brand .brand-icon,.login-content>.brand .brand-icon img{width:48px;height:48px}@media(max-width:640px){.brand-icon,.brand-icon img{width:43px;height:43px}.workspace-header .brand-icon,.workspace-header .brand-icon img{width:39px;height:39px}.footer .brand-icon,.footer .brand-icon img{width:44px;height:44px}.nav-wrap .brand{gap:6px;font-size:26px}}@media(max-width:360px){.nav-wrap .brand{font-size:23px}.nav-wrap .brand-icon,.nav-wrap .brand-icon img{width:39px;height:39px}}
+/* These static rings leave the graphics context available for hand tracking. */
+.sculpture { pointer-events:none; }
+.sculpture span {
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:63%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(closest-side,transparent 61%,#4c91c6 62%,#b2e6ff 78%,#6cb8ff 89%,#467faf 99%,transparent 100%);
+  transform:translate(-50%,-50%) rotate(-26deg) scaleY(.74);
+}
+.sculpture span + span {
+  width:49%;
+  background:radial-gradient(closest-side,transparent 77%,#e2aa36 78%,#fff1b5 89%,#ffc851 99%,transparent 100%);
+  transform:translate(-50%,-50%) rotate(45deg) scaleY(.55);
+}
+.hero-shell.behind-dialog * { animation-play-state:paused; }

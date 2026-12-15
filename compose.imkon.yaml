@@ -1,0 +1,25 @@
+name: imkon-ai
+services:
+  app:
+    image: imkon-ai:${IMKON_RELEASE:?Set IMKON_RELEASE}
+    build:
+      context: .
+      dockerfile: Dockerfile.imkon
+    restart: unless-stopped
+    env_file:
+      - ${IMKON_ENV_FILE:?Set IMKON_ENV_FILE}
+    environment:
+      PUBLIC_ORIGIN: https://imkon.terantrade.uz
+    ports:
+      - "127.0.0.1:${IMKON_PORT:?Set IMKON_PORT}:3000"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

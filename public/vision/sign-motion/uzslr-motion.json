@@ -1,0 +1,505 @@
+{
+  "source": "https://github.com/akkomron/uzslr-isolated-dynamic/tree/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos",
+  "author": "Komron / UzSLR",
+  "license": "The author’s Hugging Face Space lists MIT. No separate license for these clips was found in the GitHub repository.",
+  "metadata": "https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md",
+  "generation": "https://github.com/akkomron/uzslr-isolated-dynamic/tree/23c8bdcac9fedde497626656d3656e8ff7477208/generative",
+  "method": "MediaPipe Holistic and Hands XYZ estimates from MusePose renderings of signer10. Not measured depth or recognition templates.",
+  "trackedOfRaised": "Observed and raised frame counts for each hand, left then right, before filling short gaps.",
+  "files": {
+    "assalomu_alaykum.mp4": {
+      "sha256": "4858ba640d87cb1b1853ff036c0135566acd2447a38150353170743d68a2722d",
+      "trackedOfRaised": [
+        [
+          24,
+          24
+        ],
+        [
+          23,
+          24
+        ]
+      ]
+    },
+    "birga.mp4": {
+      "sha256": "d0c605495b40e037384f119be20179ecac4a76fbf94dda36896a5c1558689688",
+      "trackedOfRaised": [
+        [
+          15,
+          16
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "bo'sh.mp4": {
+      "sha256": "1df0a94fed092a9f71d6f9e271f5f565f906b4f2268c3edb706eb4eccd5e8a5d",
+      "trackedOfRaised": [
+        [
+          15,
+          17
+        ],
+        [
+          12,
+          19
+        ]
+      ]
+    },
+    "bosh_kiyim.mp4": {
+      "sha256": "42861d582ab693a319a89c1e61873aaa1482389919040529b75e88b137200269",
+      "trackedOfRaised": [
+        [
+          18,
+          18
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "boshlanishi.mp4": {
+      "sha256": "f3ba6715dd17ece01e0b78e57f3c9d3179734355c35051dae7096291672fb510",
+      "trackedOfRaised": [
+        [
+          16,
+          20
+        ],
+        [
+          17,
+          18
+        ]
+      ]
+    },
+    "eshik.mp4": {
+      "sha256": "3bbcb53b46682560a6a7b6193d005149ba9b8fbd2662e75aa1e51d25892bc495",
+      "trackedOfRaised": [
+        [
+          24,
+          24
+        ],
+        [
+          24,
+          24
+        ]
+      ]
+    },
+    "iltimos.mp4": {
+      "sha256": "0c359342daf8049972e12a89736801c1b9a6799bc3e30023daeec5080ec39bbb",
+      "trackedOfRaised": [
+        [
+          11,
+          16
+        ],
+        [
+          13,
+          16
+        ]
+      ]
+    },
+    "internet.mp4": {
+      "sha256": "fbb27d9257bdce99991d179c92a22d22fdbe883ea85d56fd761381930bd80b16",
+      "trackedOfRaised": [
+        [
+          18,
+          18
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "javob.mp4": {
+      "sha256": "552b3ed140c33247086d1f96b2958a9dbf8cd89cba5965c86efd7ad8260eccb6",
+      "trackedOfRaised": [
+        [
+          10,
+          14
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "jismoniy_tarbiya.mp4": {
+      "sha256": "2deab510a16473493e1e04bb7a87258793a8a940dc776c08c9c291687f29caa1",
+      "trackedOfRaised": [
+        [
+          13,
+          20
+        ],
+        [
+          20,
+          20
+        ]
+      ]
+    },
+    "karam.mp4": {
+      "sha256": "b9a85ddc7b2a1c5b939c93ab27fa2d309a9629b93ad3a9ec61f952a7dff4b8d6",
+      "trackedOfRaised": [
+        [
+          18,
+          18
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "kartoshka.mp4": {
+      "sha256": "ea1125fc139bf5571db01d680559d69ca157c56351138976fe62ef7c77594932",
+      "trackedOfRaised": [
+        [
+          22,
+          22
+        ],
+        [
+          16,
+          22
+        ]
+      ]
+    },
+    "kichik.mp4": {
+      "sha256": "b972af0e1f10e2fa04b91a7047df9ffe86d696546c51a7207c99fa41042457a0",
+      "trackedOfRaised": [
+        [
+          15,
+          16
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "kitob.mp4": {
+      "sha256": "dac96b3662c246e7e31cebc6f8e48949dda90ca35cd46726cc3a5ddf099cd3dc",
+      "trackedOfRaised": [
+        [
+          18,
+          22
+        ],
+        [
+          18,
+          22
+        ]
+      ]
+    },
+    "maktab.mp4": {
+      "sha256": "10d52bb194ad662b99db43337b4160b147d2c15dce924c29329e9c92f4b47b37",
+      "trackedOfRaised": [
+        [
+          16,
+          16
+        ],
+        [
+          14,
+          14
+        ]
+      ]
+    },
+    "mehmonxona.mp4": {
+      "sha256": "30a0c6fd3fc30bf7b078ff533defa347d9a1df0c70aa27be0f09d77ab89c0b91",
+      "trackedOfRaised": [
+        [
+          16,
+          16
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "mehribon.mp4": {
+      "sha256": "4ced7beb0fbbbd5afb32ed183e2816807ed65fbab52aeed761d56ed45a79a7cb",
+      "trackedOfRaised": [
+        [
+          21,
+          21
+        ],
+        [
+          18,
+          20
+        ]
+      ]
+    },
+    "musiqa.mp4": {
+      "sha256": "511d9d82a09f1b08f2e92196060848b8f67dde51c7a635cf0acfe6a8e5c161b9",
+      "trackedOfRaised": [
+        [
+          24,
+          24
+        ],
+        [
+          24,
+          24
+        ]
+      ]
+    },
+    "o'ynash.mp4": {
+      "sha256": "e560e4ead6463acb556f85997366cbfa64a77060bb5d8206ad5cae271b85d66c",
+      "trackedOfRaised": [
+        [
+          18,
+          20
+        ],
+        [
+          15,
+          15
+        ]
+      ]
+    },
+    "ochish.mp4": {
+      "sha256": "1f4b1fb2078ca473a901616b65e9f6dc919d6322010157a85ae699619eb0fe41",
+      "trackedOfRaised": [
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "ot.mp4": {
+      "sha256": "2e2caa45955fb41282c8125fa8049ae363581c6c0a880535675a64a153b0b462",
+      "trackedOfRaised": [
+        [
+          23,
+          23
+        ],
+        [
+          22,
+          22
+        ]
+      ]
+    },
+    "ovqat_tayyorlash.mp4": {
+      "sha256": "fe86a265274087e9dd94aff8e6439bfff52e9e5903c8c45f0210765bdea65287",
+      "trackedOfRaised": [
+        [
+          13,
+          13
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "oxiri.mp4": {
+      "sha256": "6e584cfa06b211c0e211e4c7deab4514019ef1a02904fe78f6a9304282f316bf",
+      "trackedOfRaised": [
+        [
+          16,
+          16
+        ],
+        [
+          17,
+          17
+        ]
+      ]
+    },
+    "pomidor.mp4": {
+      "sha256": "0f1dc8b994fae98f7155a904677e496496cfa16476ed65b6d2a4b6689c910bc9",
+      "trackedOfRaised": [
+        [
+          18,
+          18
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "qidirish.mp4": {
+      "sha256": "355bd9f85b51981a5a876b316ac70dd0e9159815b3937fe44597f249a4b84d68",
+      "trackedOfRaised": [
+        [
+          24,
+          24
+        ],
+        [
+          22,
+          26
+        ]
+      ]
+    },
+    "qo'ziqorin.mp4": {
+      "sha256": "844d4211bc401ec08d78de1225724ee6a405c4383e3004488a8613dada1d44b0",
+      "trackedOfRaised": [
+        [
+          20,
+          20
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "qor.mp4": {
+      "sha256": "cd84c4df2772bf3f7b0d63e210c5f2678dcbfc68aa402dc6b7353d06be7788b9",
+      "trackedOfRaised": [
+        [
+          14,
+          14
+        ],
+        [
+          15,
+          15
+        ]
+      ]
+    },
+    "qorong'i.mp4": {
+      "sha256": "0da3e42e290cf2186f3b6cc6b3d48c931f2fcc39b9f38174ef2ef7dba7aa0d6b",
+      "trackedOfRaised": [
+        [
+          19,
+          20
+        ],
+        [
+          20,
+          20
+        ]
+      ]
+    },
+    "quyon.mp4": {
+      "sha256": "c792d51808b1755ed7d3c47b9d120dc9fcc595ff4983d84e5313cd3c557c8eca",
+      "trackedOfRaised": [
+        [
+          20,
+          24
+        ],
+        [
+          24,
+          24
+        ]
+      ]
+    },
+    "restoran.mp4": {
+      "sha256": "7ec41b9b9a445372adce73ace0ef81e249d292b813b691b814caf930de7e6d6f",
+      "trackedOfRaised": [
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    "sariyog'.mp4": {
+      "sha256": "3fd088ae25125b012bb0ebeda4f3ce888006dec386469e3e0d362823ccd96440",
+      "trackedOfRaised": [
+        [
+          12,
+          20
+        ],
+        [
+          21,
+          22
+        ]
+      ]
+    },
+    "shokolad.mp4": {
+      "sha256": "4dd1b05b1324ddd323116f25e7e8d8febc50ca129b154459c0a213cf6ebf58dc",
+      "trackedOfRaised": [
+        [
+          20,
+          20
+        ],
+        [
+          21,
+          22
+        ]
+      ]
+    },
+    "sovun.mp4": {
+      "sha256": "b6966cca4031f8b3cd702c5f6522e868218c4eb4f232de348d692b8650bc4522",
+      "trackedOfRaised": [
+        [
+          24,
+          24
+        ],
+        [
+          24,
+          24
+        ]
+      ]
+    },
+    "televizor.mp4": {
+      "sha256": "dbdc6abaf0b1e64f7db57386269e3cd5810dfc6b57e3e31c84f3e3b6847794b1",
+      "trackedOfRaised": [
+        [
+          18,
+          22
+        ],
+        [
+          20,
+          20
+        ]
+      ]
+    },
+    "tosh.mp4": {
+      "sha256": "05e388b818474d01d4c764d4adc3e6f05a2e2df60def1b8d193ee3b385963892",
+      "trackedOfRaised": [
+        [
+          12,
+          18
+        ],
+        [
+          17,
+          18
+        ]
+      ]
+    },
+    "yomg'ir.mp4": {
+      "sha256": "2a680e1deb3ee5e70e0e41514be2af42752210435edbbbf2a52ad4dab5f95e54",
+      "trackedOfRaised": [
+        [
+          22,
+          22
+        ],
+        [
+          22,
+          22
+        ]
+      ]
+    },
+    "yopish.mp4": {
+      "sha256": "194338043d059b8741b9f62dbfef495672d59f5889d670563be2115fa48685b5",
+      "trackedOfRaised": [
+        [
+          15,
+          15
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "yordam_berish.mp4": {
+      "sha256": "5aca40a3707fa181208d44abdf85c5fdfc61499d19aa2079bf017e0fdbca533a",
+      "trackedOfRaised": [
+        [
+          18,
+          18
+        ],
+        [
+          20,
+          22
+        ]
+      ]
+    }
+  }
+}

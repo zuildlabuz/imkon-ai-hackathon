@@ -14,3 +14,70 @@ test('login is rate limited',async()=>{for(let i=0;i<8;i++)assert.equal((await w
 test('TTS uses Davronbek, v4 and Uzbek; provider secrets stay server-side',async t=>{const cookie=await auth('tts');t.mock.method(globalThis,'fetch',async(url,options)=>{assert.match(url,/agoC45V78njTIxYzwmSb/);const body=JSON.parse(options.body);assert.equal(body.model_id,'eleven_v4');assert.equal(body.language_code,'uz');assert.equal(body.text,'Salom');assert.equal(options.headers['xi-api-key'],'unit-test-key');return new Response(new Uint8Array([73,68,51]),{headers:{'Content-Type':'audio/mpeg'}});});const r=await worker.fetch(req('/api/speech',{body:{text:'Salom'},cookie,actor:'tts'}),env);assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/audio/);assert.equal((await r.arrayBuffer()).byteLength,3);assert.equal((await worker.fetch(req('/api/speech',{body:{text:'a'.repeat(1001)},cookie,actor:'tts'}),env)).status,400);});
 test('STT validates audio, requests Uzbek and returns only transcript',async t=>{const cookie=await auth('stt');t.mock.method(globalThis,'fetch',async(url,options)=>{assert.match(url,/speech-to-text$/);assert.equal(options.body.get('language_code'),'uzb');return Response.json({text:'Assalomu alaykum',words:[],private_debug:'not returned'});});const form=new FormData();form.append('audio',new Blob([new Uint8Array(300)],{type:'audio/webm'}),'clip.webm');const r=await worker.fetch(req('/api/transcribe',{body:form,cookie,actor:'stt'}),env);assert.deepEqual(await r.json(),{text:'Assalomu alaykum'});});
 test('gesture labels and stability gate suppress uncertain and repeated speech',()=>{assert.equal(Object.keys(gestureLabels).length,8);const gate=createGestureGate();assert.equal(gate('Open_Palm',.95,100),null);assert.equal(gate('Open_Palm',.95,1300),'Ochiq kaft.');assert.equal(gate('Open_Palm',.95,20000),null);assert.equal(gate('None',.9,21000),null);assert.equal(gate('None',.9,24000),null);assert.equal(gate('Closed_Fist',.6,25000),null);assert.equal(gate('Closed_Fist',.95,26000),null);assert.equal(gate('Closed_Fist',.95,27200),'Musht.');});
+
+test('only the local speech window offers a retry time without making another provider call',async t=>{
+ let now=Date.now()+61_000;
+ t.mock.method(Date,'now',()=>now);
+ const actor='speech-window', cookie=await auth(actor), form=new FormData();
+ form.append('audio',new Blob([new Uint8Array(240)],{type:'audio/webm'}),'turn.webm');
+ const provider=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:429}));
+ const attempt=()=>worker.fetch(req('/api/transcribe',{body:form,cookie,actor}),env);
+ const initial=await attempt();
+ assert.equal(initial.status,429);
+ assert.equal(initial.headers.has('Retry-After'),false);
+ let result=initial;
+ for(let i=0;i<30 && !result.headers.has('Retry-After');i++)result=await attempt();
+ assert.equal(result.status,429);
+ const remaining=Number(result.headers.get('Retry-After'));
+ assert.ok(remaining>=1 && remaining<=60);
+ const previousCalls=provider.mock.callCount();
+ assert.equal(previousCalls,30);
+ await attempt();
+ assert.equal(provider.mock.callCount(),previousCalls);
+});
+
+test('shared Wi-Fi login counts failed attempts independently of successful sign-ins',async()=>{
+ const actor='shared-wifi';
+ const wrong=()=>worker.fetch(req('/api/login',{body:{username:'Tester',password:'incorrect'},actor}),env);
+ for(let i=0;i<7;i++)assert.equal((await wrong()).status,401);
+ for(let i=0;i<12;i++)await auth(actor);
+ assert.equal((await wrong()).status,401);
+ const blocked=await wrong();
+ assert.equal(blocked.status,429);
+ assert.ok(Number(blocked.headers.get('Retry-After'))>0);
+});
+test('successful sign-ins still have a burst limit',async()=>{
+ const actor='burst-limited';
+ for(let i=0;i<30;i++)await auth(actor);
+ const result=await worker.fetch(req('/api/login',{body:{username:'Tester',password:'valid-test-password'},actor}),env);
+ assert.equal(result.status,429);
+ assert.ok(Number(result.headers.get('Retry-After'))<=60);
+});
+
+test('solo short turns keep independent, bounded TTS and STT budgets and reset on the minute',async t=>{
+ let now=Date.now()+180_000;
+ t.mock.method(Date,'now',()=>now);
+ const actor='short-turns',cookie=await auth(actor);
+ const provider=t.mock.method(globalThis,'fetch',async url=>url.includes('speech-to-text')
+   ?Response.json({text:'Salom'}):new Response('audio'));
+ const text=(n=5)=>worker.fetch(req('/api/speech',{body:{text:'a'.repeat(n)},cookie,actor,
+   headers:{'content-length':String(n+11)}}),env);
+ const audio=size=>{
+  const form=new FormData();
+  form.append('audio',new Blob([new Uint8Array(size)],{type:'audio/webm'}),'clip.webm');
+  return worker.fetch(req('/api/transcribe',{body:form,cookie,actor}),env);
+ };
+ for(let i=0;i<40;i++)assert.equal((await text()).status,200);
+ for(let i=0;i<30;i++)assert.equal((await audio(18000)).status,200);
+ now+=17_500;
+ for(const blocked of [await text(),await audio(18000)]){
+  assert.equal(blocked.status,429);
+  assert.equal(blocked.headers.get('Retry-After'),'43');
+ }
+ assert.equal(provider.mock.callCount(),70);
+ now+=42_500;
+ for(let i=0;i<12;i++)assert.equal((await text(1000)).status,200);
+ for(let i=0;i<8;i++)assert.equal((await audio(40000)).status,200);
+ for(const blocked of [await text(),await audio(18000)])assert.equal(blocked.status,429);
+ assert.equal(provider.mock.callCount(),90);
+});

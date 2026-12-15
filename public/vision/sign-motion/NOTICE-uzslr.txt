@@ -1,0 +1,34 @@
+Imkon AI – UzSLR playback motion
+
+The file extra.bin and its lookup table in src/uzslr-motion.js contain
+38 supplemental playback tracks derived from UzSLR by Komron (akkomron).
+The 1,456 entries in index.json and the numbered motion packs belong to a
+separate source covered by the adjacent LICENSE.txt.
+
+Upstream revision 23c8bdcac9fedde497626656d3656e8ff7477208
+https://github.com/akkomron/uzslr-isolated-dynamic/tree/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos
+https://github.com/akkomron/uzslr-isolated-dynamic/tree/23c8bdcac9fedde497626656d3656e8ff7477208/generative
+
+The author lists MIT for the associated Hugging Face Space at
+https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md
+The pinned GitHub tree contains no separate license for the source
+videos. Confirm redistribution rights with the author before publishing.
+
+The upstream videos use MusePose to render movements from signer10.
+MediaPipe Holistic and Hands estimated 65 upper-body, hand and facial
+landmarks per frame. Depth is estimated from a single view. The generator
+checks wrist location, palm size and hand coverage, interpolates short
+gaps and stores 32 shoulder-normalized frames per clip as delta-coded
+signed 16-bit XYZ coordinates. These tracks are for playback only and
+are excluded from sign recognition and automatic speech verification.
+
+Of 42 signs with video fallback, 38 have supplemental motion. Ko‘prik
+had no corresponding upstream RGB clip. Stakan, toza and turish had
+insufficient hand tracking. These four keep their existing video playback.
+The separate uzslr-motion.json lists SHA-256 hashes of the 38 input clips
+and tracked frame counts for each raised hand. Coverage is a technical
+measure and does not establish linguistic accuracy.
+
+To regenerate from a checkout of the upstream revision, run
+python scripts/pack-uzslr-motion.py /path/to/web_app/sign_videos
+The script lists the required versions of MediaPipe, NumPy and OpenCV.

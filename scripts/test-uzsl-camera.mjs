@@ -1,22 +1,293 @@
 import {build} from 'esbuild';
+import {readFile} from 'node:fs/promises';
 import {JSDOM,VirtualConsole} from 'jsdom';
 import assert from 'node:assert/strict';
-const mock=`export async function createUzslEngine(callback){window.__engines++;return {async track(){callback(window.__frame)},async predict(){window.__predictions++;return window.__prediction},async close(){window.__closed++}}}`;
-const output=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import Camera from './src/UzbekSignCamera.jsx';window.__root=createRoot(document.getElementById('root'));window.__root.render(<Camera onGesture={value=>window.__events.push(value)}/>);`,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'uzsl-engine-fixture',setup(b){b.onResolve({filter:/uzsl-runtime$/},()=>({path:'runtime',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:mock,loader:'js'}));}}],logLevel:'silent'});
+import {cameraRegion,liveFraming,remapLandmarks} from '../src/uzsl-runtime.js';
+
+function testCameraFraming() {
+  const person=()=>{
+    const poseLandmarks=Array.from({length:33},()=>({x:.5,y:.45,z:.03,visibility:.9}));
+    poseLandmarks[11].x=.43;poseLandmarks[12].x=.57;
+    return {poseLandmarks,faceLandmarks:[{x:.5,y:.32},{x:.5,y:.33}]};
+  };
+  const width=1280,height=720;
+  const box=cameraRegion(person(),width,height);
+  assert.ok(box.w<width*.65 && box.h<=height && box.y+box.h<=height);
+  assert.equal(cameraRegion({},width,height),null);
+  const close=person(); close.poseLandmarks[11].x=.26;
+  assert.equal(cameraRegion(close,width,height),null);
+  const joints={};
+  for(const key of ['poseLandmarks','faceLandmarks','leftHandLandmarks','rightHandLandmarks']) {
+    joints[key]=[{x:.2,y:.3,z:-.1,visibility:.9}];
+  }
+  remapLandmarks(joints,box,width,height);
+  for(const [p] of Object.values(joints)){
+    assert.equal(p.x,(box.x+.2*box.w)/width);
+    assert.equal(p.y,(box.y+.3*box.h)/height);
+    assert.ok(Math.abs(p.z+.1*box.w/width)<1e-7);
+    assert.equal(p.visibility,.9);
+  }
+
+  const old=globalThis.document;
+  try {
+    let level=20;
+    globalThis.document={createElement:()=>({getContext:()=>({
+      canvas:{},drawImage(){},getImageData:()=>({data:[level,level,level,255]})
+    })})};
+    const frame={videoWidth:width,videoHeight:height};
+    const camera=liveFraming();
+    assert.equal(camera.prepare(frame,false).width,768);
+    assert.equal(camera.complete(person()).cameraIssue,'dark');
+    assert.equal(camera.region,null,'one noisy frame cannot change the crop');
+    camera.prepare(frame,false);camera.complete(person());
+    assert.deepEqual(camera.region,box);
+    assert.equal(camera.prepare(frame,true).width,448);
+    const exiting=person();exiting.leftHandLandmarks=[{x:.99,y:.4}];
+    camera.complete(exiting);
+    assert.equal(camera.region,null,'raise the field of view as a hand approaches the crop boundary');
+    level=128;
+    const search=liveFraming();
+    search.prepare(frame,false);
+    for(let i=0;i<4;i++)search.complete({});
+    assert.ok(search.region,'search the centre after sustained loss');
+    for(let i=0;i<3;i++)search.complete({});
+    assert.equal(search.region,null,'return to a full-frame search');
+    const distant=liveFraming();
+    distant.prepare(frame,false);
+    assert.equal(distant.complete(person()).cameraIssue,'far');
+    assert.equal(distant.complete(close).cameraIssue,'focus');
+  } finally {
+    if (old) globalThis.document=old;
+    else delete globalThis.document;
+  }
+}
+testCameraFraming();
+const mock=`export async function createUzslEngine(callback,signal,live){
+  window.__liveCapture=live;
+  window.__engines++;
+  return {
+    async track(frame,reduced,slow){window.__slow=slow;callback(window.__frame)},
+    async predict(){window.__predictions++;return window.__predict ? window.__predict() : window.__prediction},
+    async close(){window.__closed++}
+  };
+}`;
+const output=await build({stdin:{contents:`
+  import React from 'react';
+  import {createRoot} from 'react-dom/client';
+  import Camera from './src/UzbekSignCamera.jsx';
+  window.__root=createRoot(document.getElementById('root'));
+  window.__show=(live,props={})=>window.__root.render(<Camera live={live} {...props}
+    onPhrase={(text,voice,queue)=>window.__events.push({text,voice,queue})}/>);
+  window.__show(false);
+`,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'uzsl-engine-fixture',setup(b){b.onResolve({filter:/uzsl-runtime$/},()=>({path:'runtime',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:mock,loader:'js'}));}}],logLevel:'silent'});
 const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
 const dom=new JSDOM('<div id="root"></div>',{url:'https://imkon.test',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
 w.__engines=0;w.__predictions=0;w.__closed=0;w.__events=[];w.__prediction={label:'kitob',text:'kitob',score:.96};
 const point={x:.5,y:.6,z:0};w.__frame={faceLandmarks:Array.from({length:468},()=>point),leftHandLandmarks:Array.from({length:21},()=>point),rightHandLandmarks:Array.from({length:21},()=>point)};
 let clock=0,permission=0,stopped=0,nextId=0;const callbacks=new Map();w.performance.now=()=>clock;
 w.requestAnimationFrame=cb=>{callbacks.set(++nextId,cb);return nextId};w.cancelAnimationFrame=id=>callbacks.delete(id);
-w.navigator.mediaDevices={getUserMedia:async()=>{permission++;return {getTracks:()=>[{stop(){stopped++}}]}}};
+let request,automatic;
+const mockTrack={
+  addEventListener(){},stop(){stopped++},
+  getCapabilities:()=>({focusMode:['continuous','single-shot'],exposureMode:['manual']}),
+  applyConstraints:async constraints=>{automatic=constraints;}
+};
+w.navigator.mediaDevices={getUserMedia:async constraints=>{
+  permission++;request=constraints;
+  return {getTracks:()=>[mockTrack],getVideoTracks:()=>[mockTrack]};
+}};
 w.HTMLMediaElement.prototype.play=async()=>{};Object.defineProperty(w.HTMLMediaElement.prototype,'readyState',{get:()=>4});Object.defineProperty(w.HTMLMediaElement.prototype,'currentTime',{get:()=>clock/1000});w.HTMLCanvasElement.prototype.getContext=()=>null;
 const wait=()=>new Promise(r=>setTimeout(r,10));w.eval(output.outputFiles[0].text);await wait();await wait();
-assert.equal(permission,1);assert.equal(w.__engines,1);
-for(let i=0;i<35;i++){clock+=80;const scheduled=[...callbacks.values()];callbacks.clear();for(const cb of scheduled)cb(clock);await wait();}
-assert.equal(w.__predictions,1);assert.deepEqual(w.__events,[],'model output must not be spoken without confirmation');
+async function frames(count,visible=true,interval=80){
+ for(let i=0;i<count;i++){
+  clock+=interval;
+  w.__frame.leftHandLandmarks=visible?Array.from({length:21},(_,j)=>({x:.4+.1*Math.sin(clock/320)+j*.002,y:.6})):null;
+  w.__frame.rightHandLandmarks=null;
+  const scheduled=[...callbacks.values()];callbacks.clear();for(const cb of scheduled)cb(clock);await wait();
+ }
+}
+const clickText=async(text)=>{const el=[...w.document.querySelectorAll('button')].find(e=>e.textContent.trim()===text);assert.ok(el,text);el.click();await wait();};
+const setHidden=async hidden=>{
+  Object.defineProperty(w.document,'hidden',{configurable:true,value:hidden});
+  w.document.dispatchEvent(new w.Event('visibilitychange'));
+  await wait();
+};
+const gesture=async()=>{await frames(14);await frames(7,false);};
+const lastEvent=()=>JSON.parse(JSON.stringify(w.__events.at(-1)));
+const samples=[];
+const onSample=word=>samples.push(word);
+const dictionary=JSON.parse(await readFile('public/vision/sign-motion/index.json','utf8'));
+w.fetch=async url=>{
+  assert.equal(url,'/vision/sign-motion/index.json');
+  return {ok:true,json:async()=>dictionary};
+};
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+w.HTMLDialogElement.prototype.close=function(){this.open=false};
+const search=async value=>{
+  const input=w.document.querySelector('#uzsl-sample');
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,value);
+  input.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();
+};
+w.__show(false,{onSample});await wait();
+await clickText('Ishora namunalari');await wait();
+assert.match(w.document.querySelector('.sign-samples [role=status]').textContent,/1\d{3} ta namuna/);
+await search('бундайишорайўқ');
+assert.equal(w.document.querySelector('.sign-preview'),null);
+for(const query of ['КЎПРИК','koʻprik',"ko'prik","koprik"]){
+  await search(query);
+  assert.match(w.document.querySelector('.sign-preview').textContent,/ko‘prik/i);
+}
+await search('РАҲМАТ');
+w.document.querySelector('.sign-preview').click();await wait();
+assert.deepEqual(samples,['rahmat']);
+assert.equal(w.__events.length,0);
+await clickText('Ishora namunalari');
+assert.equal(permission,0);await clickText('Kamerani yoqish');assert.equal(permission,1);assert.equal(w.__engines,1);
+assert.equal(w.__liveCapture,true);
+assert.equal(request.video.width.ideal,1280);
+assert.equal(request.audio,false);
+assert.equal(automatic.advanced[0].focusMode,'continuous');
+assert.equal(automatic.advanced[0].exposureMode,undefined);
+w.__frame.cameraIssue='dark';
+await frames(25,false);
+assert.match(w.document.querySelector('.camera-model-status').textContent,/yorug‘lik/);
+w.__frame.cameraIssue='far';
+await frames(3,false);
+assert.match(w.document.querySelector('.camera-model-status').textContent,/yaqinroq/);
+delete w.__frame.cameraIssue;
+await frames(20,false);
+assert.match(w.document.querySelector('.camera-model-status').textContent,/balandligiga/);
+await frames(34);
+assert.equal(w.__predictions,1);assert.equal(w.__events.length,0);
 assert.match(w.document.querySelector('.uzsl-candidate').textContent,/kitob/);
-const confirm=w.document.querySelector('.uzsl-candidate button');confirm.click();await wait();assert.deepEqual(w.__events,['kitob.']);assert.equal(confirm.disabled,true);
+await frames(7,false);await frames(34);
+assert.equal(w.__predictions,1,'a pending word must remain available for review');
+await clickText('Gapga qo‘shish');assert.equal(w.document.querySelector('#sign-phrase').value,'kitob');
+assert.equal(w.__events.length,0);
+w.__prediction={label:'ochish',text:'ochish',score:.99};
+await frames(7,false);await frames(14);await frames(7,false);await clickText('Gapga qo‘shish');
+assert.equal(w.document.querySelector('#sign-phrase').value,'kitob ochish');
+await clickText('Gapni ovozda aytish');
+assert.deepEqual(JSON.parse(JSON.stringify(w.__events)),[{text:'kitob ochish',voice:true,queue:true}]);
+await frames(13);await frames(7,false);await clickText('Qayta ko‘rsatish');
+assert.equal(w.__events.length,1);
+await frames(13);await frames(7,false);await clickText('So‘zni aytish');
+assert.deepEqual(lastEvent(),{text:'ochish',voice:true,queue:true});
 w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wait();assert.equal(callbacks.size,0);assert.ok(stopped);assert.equal(w.__closed,1);
 assert.equal(w.document.querySelector('.uzsl-candidate'),null);assert.deepEqual(errors,[]);
-w.__root.unmount();dom.window.close();console.log('PASS: Uzbek camera capture, confirmation, duplicate suppression and camera/model cleanup.');
+w.__show(true);await wait();await wait();
+w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
+await frames(31);await frames(14,false);
+assert.equal(w.__events.length,3,'a corroborated gesture goes to speech once');
+assert.deepEqual(JSON.parse(JSON.stringify(w.__events[2])),{text:'kitob',voice:true,queue:true});
+await frames(7,false);
+w.__prediction={label:'ochish',text:'ochish',score:.88};
+await frames(14);await frames(7,false);
+assert.equal(w.__events.length,3,'an uncertain word waits for the signer');
+assert.match(w.document.querySelector('.uzsl-candidate').textContent,/ochish/);
+await setHidden(true);await setHidden(false);
+assert.match(w.document.querySelector('.uzsl-candidate').textContent,/ochish/,'tab change keeps a held review');
+w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wait();
+assert.equal(callbacks.size,0);
+await clickText('Gapga qo‘shish');
+await clickText('Kamerani yoqish');
+w.__prediction=null;
+await gesture();
+assert.match(w.document.querySelector('.camera-model-status').textContent,/tanilmadi/);
+assert.equal(w.document.querySelector('#sign-phrase').value,'ochish','a rejected sign keeps the draft');
+w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
+await gesture();
+assert.equal(w.__events.length,3,'a high-confidence word must not speak over a partial phrase');
+await clickText('Gapga qo‘shish');
+w.__show(true,{speaking:true});await wait();
+await clickText('Gapni navbatga qo‘shish');
+assert.deepEqual(lastEvent(),{text:'ochish kitob',voice:true,queue:true});
+assert.equal(w.document.querySelector('#sign-phrase').value,'');
+
+let count=0;
+w.__predict=()=>{if(++count===2)throw Error('verification interrupted');return w.__prediction;};
+await gesture();
+assert.equal(count,2);
+assert.equal(w.__events.length,4,'failed verification never publishes automatically');
+assert.equal(w.document.querySelector('.camera-error'),null);
+await clickText('Ovoz navbatiga qo‘shish');
+assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
+assert.equal(w.__events.length,5);
+
+// If the tab goes into the background during verification, switch to review.
+let resolveCheck;
+count=0;
+w.__predict=()=>++count===1?w.__prediction:new Promise(resolve=>{resolveCheck=resolve;});
+await gesture();
+await setHidden(true);resolveCheck(w.__prediction);await wait();await setHidden(false);
+assert.equal(w.__events.length,5);
+await clickText('Qayta ko‘rsatish');
+w.__predict=null;
+w.__show(true,{compact:true,onSample});await wait();
+w.__prediction=null;await gesture();
+await clickText('Namuna');
+const predictionsBeforeGuide=w.__predictions;
+await gesture();
+assert.equal(w.__predictions,predictionsBeforeGuide,'sample guide must not classify or send gestures');
+await search('китоб');
+w.document.querySelector('.sign-preview').click();await wait();
+assert.deepEqual(samples,['rahmat','kitob']);
+assert.equal(w.__events.length,5);
+await gesture();await clickText('Namuna');
+await setHidden(true);await setHidden(false);
+assert.ok(w.document.querySelector('.sample-dialog[open]'),'guide remains open across camera status updates');
+w.__show(true,{compact:true});await wait();
+assert.equal(w.document.querySelector('.sample-dialog'),null,'peer playback closes the local guide');
+w.__prediction={label:'ochish',text:'ochish',score:.88};
+await gesture();
+assert.match(w.document.querySelector('.self-confirm b').textContent,/ochish/);
+w.__show(false,{compact:true,disabled:true});await wait();
+assert.equal(w.document.querySelector('.self-accept').disabled,true);
+w.__show(false,{compact:true});await wait();
+await clickText('Ovozda yuborish');
+assert.deepEqual(lastEvent(),{text:'ochish',voice:true,queue:true});
+assert.equal(w.__events.length,6);
+w.__show(true,{compact:true,voiceStatus:'Ovozda aytilmoqda…'});await wait();await wait();
+assert.match(w.document.querySelector('.self-feedback').textContent,/Ovozda aytilmoqda/);
+await frames(33);
+assert.match(w.document.querySelector('.self-confirm b').textContent,/ochish/);
+w.document.querySelector('[aria-label="Ishorani qayta ko‘rsatish"]').click();await wait();
+w.__prediction={label:'kitob',text:'kitob',score:.92};
+await frames(33);
+assert.match(w.document.querySelector('.self-confirm b').textContent,/kitob/,'retry captures a fresh sign without requiring hands to disappear');
+assert.equal(w.__events.length,6,'rejected and unconfirmed predictions stay silent');
+assert.equal(w.__slow,false);
+await frames(5,false,350);
+assert.equal(w.__slow,true,'slow cameras request lighter pose tracking');
+for(const compact of [true,false]) {
+  w.__show(true,{compact});await wait();await wait();
+  const before=w.__events.length;
+  w.__prediction={label:'metro',text:'metro',score:.86};
+  await frames(8,false); await gesture();
+  const candidate=()=>w.document.querySelector(compact?'.self-confirm b':'.uzsl-candidate strong');
+  assert.match(candidate().textContent,/metro/);
+  await frames(6,false);
+  assert.ok(candidate(),'review remains available while deciding');
+  w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
+  await gesture();
+  assert.equal(candidate(),null,'new sign supersedes the unconfirmed guess');
+  assert.equal(w.__events.length,before,'wait briefly for the next sign');
+  await frames(7,false);
+  assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
+  assert.equal(w.__events.length,before+1,'only the new verified sign speaks automatically');
+  await gesture();
+  w.__prediction={label:'ochish',text:'ochish',score:.99,agreed:true};
+  await gesture();
+  assert.equal(w.__events.length,before+1,'brief release within a sentence does not speak individual words');
+  assert.match(w.document.querySelector(compact?'.self-feedback':'.camera-model-status').textContent,/kitob ochish/);
+  await frames(8,false);
+  assert.deepEqual(lastEvent(),{text:'kitob ochish',voice:true,queue:true});
+  assert.equal(w.__events.length,before+2);
+  await gesture();await setHidden(true);await setHidden(false);await frames(20,false);
+  assert.equal(w.__events.length,before+2,'no stale sentence after tab switch');
+  await gesture();w.__prediction=null;await gesture();await frames(20,false);
+  assert.equal(w.__events.length,before+2,'unrecognized movement interrupts an incomplete sentence');
+}
+w.__show(false);await wait();await wait();
+assert.equal(w.__closed,w.__engines);assert.equal(callbacks.size,0);assert.deepEqual(errors,[]);
+w.__root.unmount();dom.window.close();console.log('PASS: Uzbek camera, speech queue, manual review, safe automatic speech, interrupted verification, compact room and cleanup.');

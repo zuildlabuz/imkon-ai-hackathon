@@ -1,51 +1,70 @@
-# Imkon AI — Zuild Team
+# Imkon AI
 
-## O‘zbek imo-ishora integratsiyasi — 2026-12-15
+Imkon AI bir qurilmada yoki bir tarmoqdagi alohida qurilmalarda o‘zbekcha suhbatlashishga yordam beradi. Kamera alohida ishorani matn va ovozga aylantiradi. Suhbatdoshning og‘zaki javobi matnda chiqadi va ilova unga mos ishoralarni ijro etadi. Erkin, uzluksiz imo-ishora nutqini tanish sifati hozircha cheklangan. 34 ta mustaqil dars bo‘lagida ikki model birgalikda 1 ta so‘zni to‘g‘ri topdi. [Sinov natijalari va manbalar](SIGN-EVALUATION.md).
 
-Asosiy kamera endi umumiy 7 qo‘l holati o‘rniga UzSLR’ning **50 ta alohida o‘zbekcha dinamik ishora** modelidan foydalanadi. 32 kadr, ikki qo‘l va yuz nuqtalari MediaPipe Holistic bilan qurilmada yig‘iladi; CNN/Transformer modeli ONNX Runtime Web orqali shu brauzerda bajariladi. Tasvir va nuqtalar serverga yuborilmaydi. Har bir natija foydalanuvchi tasdiqlagandan keyin ovozga yoki matnga uzatiladi. Lug‘atdagi 50 skelet GIF namunasini ko‘rish mumkin.
-
-Bu 50 so‘zli yopiq lug‘at; uzluksiz gap tarjimasi, barcha o‘zbekcha ishoralar yoki lug‘atdan tashqari harakatlarni ishonchli rad qilish modeli emas. Qo‘llarni kadrdan tushirish yangi ishorani boshlaydi. Model ishonchi real aniqlik foizi emas. Haqiqiy ishora foydalanuvchilari bilan kamera aniqligi hali o‘lchanmagan.
-
-Manbalar, faol bazalar, cheklovlar va tekshiruvlar: [UZSL-INTEGRATION.md](UZSL-INTEGRATION.md). Pastdagi avvalgi 7 holatga oid tavsiflar eski kamera moduliga tegishli; u regressiya testlari uchun saqlangan.
-
-Inklyuziv muloqot: matn, ovoz va kameradagi asosiy qo‘l holatlari.
-
-**Sayt:** https://imkon.zuildlab.uz
-
-Sinov akkauntining kirish ma’lumotlari alohida taqdim etiladi.
-
-## Ishlaydigan funksiyalar
-
-- Login/parol serverda tekshiriladi; sessiya HttpOnly/Secure cookie orqali boshqariladi.
-- O‘zbekcha TTS: Davronbek — Journalist, Eleven v4.
-- O‘zbekcha STT: ElevenLabs Scribe v2, yozuvni tekshirish va tasdiqlash.
-- Kamera ruxsati, MediaPipe’da 7 asosiy qo‘l holati va qo‘lni tebratib salomlashish, o‘zbekcha nom va ovoz.
-- Responsive oq-ko‘k dizayn, original 3D qahramonlar, karusel, 1080p subtitrli video.
-
-To‘liq o‘zbek imo-ishora tili tarjimasi mavjud emas. Masofaviy videoaloqa alohida pilotga havola orqali ochiladi. Xabarlar sahifa xotirasida qoladi.
-
-## Qurish
+## Mahalliy ishga tushirish
 
 ```sh
-npm install
-npm test
-npm run build
+npm ci
+npm run dev
 ```
 
-React/Vite, Cloudflare Worker va static assets. Worker konfiguratsiyasi: `wrangler.cloudflare.json`. API kaliti, parol xeshi va sessiya siri repozitoriyga kiritilmagan; ular server secrets’da saqlanadi. `.env.example` sozlama nomlarini ko‘rsatadi.
+[Mahalliy ilovani ochish](http://127.0.0.1:4178). Hisob va ElevenLabs uchun server sozlamalarini loyiha ildizidagi `.env.local` faylida saqlang. Nomlar [.env.example](.env.example) faylida berilgan. `ACCOUNT_PASSWORD_SHA256` parolning UTF-8 baytlaridan olingan SHA-256 hex qiymatini oladi. `SESSION_SECRET` uchun mustaqil tasodifiy qiymat ishlating. Lokal server ham, tayyor yig‘ilmani ko‘rsatuvchi `npm run preview` ham autentifikatsiyalangan Worker API orqali ishlaydi.
 
-## AI va materiallar
+## Ikki kishilik va guruh suhbatlari
 
-ChatGPT matn/kod/dizayn ishlarida; OpenAI imagegen maxsus illustratsiya va qahramonlarni tayyorlashda ishlatilgan. Lucide ikonlari, Google MediaPipe va Google Fonts ishlatiladi. Tafsilotlar: ASSETS.md. Kamera modeli: Google MediaPipe Gesture Recognizer.
+1. Bir nechta qurilma uchun [mahalliy HTTPS serverini](LAN.md) ishga tushiring. Faqat bitta kompyuterda tekshirish uchun ikkita brauzer oynasidan foydalanish mumkin.
+2. Hisob egasi **Yangi xona** bo‘limida ismini va usulini tanlaydi. **Ikki kishi** yoki **Guruh** (jami 8 kishigacha) variantidan keyin **Xona yaratish** tugmasini bosadi.
+3. **Taklif qilish** orqali havola, QR kod yoki 10 belgili kodni faqat suhbatdoshlarga bering. Mehmonlarga hisob paroli kerak emas. Har kim ovoz yoki ishorani mustaqil tanlaydi. Mikrofon va kamera foydalanuvchi yoqqandan keyin ishlaydi.
+4. Ovozli rejimdagilar bir-birini mahalliy WebRTC orqali eshitadi. Ovozli xabar matnga aylanadi. Ishora rejimida bu matnni 3D tarjimon ko‘rsatadi. Qarshi tomonda qabul qilingan ishora va yozilgan xabar AI ovozida eshittiriladi. Aniqligi past ishorani yuborishdan avval tekshiring. Chatdagi tugma xabarni takrorlaydi.
+5. Kamera tasviri qurilmada qoladi. Matnga aylantirish uchun audio, AI ovozi uchun matn ElevenLabs xizmatiga yuboriladi. Bu xizmatlarga internet kerak. Xona va xabarlar vaqtincha server xotirasida saqlanadi. Kod bilan kirgan odam oxirgi 50 ta xabarni ko‘radi va xona uchun ajratilgan ovoz xizmatidan foydalana oladi.
+6. **Chiqish** qurilmalaringizni o‘chirib, joyingizni bo‘shatadi. Qisqa uzilishda joy 30 soniya saqlanadi. Qayta ulanganda mikrofon va kamerani qaytadan yoqing. Oxirgi odam chiqsa, server qayta ishga tushsa yoki xona egasining kirish muddati tugasa (ko‘pi bilan 4 soat), yangi xona kerak bo‘ladi.
 
-## Tekshiruv
+### Ishora qayerda eshitiladi?
 
-Server login/sessiya, avtorizatsiya va ovoz endpointlari, UI login/chiqish, kamera ruxsati rad etilishi, matn kiritish va harakatni barqaror aniqlash testlari mavjud. Haqiqiy ElevenLabs TTS va STT sinovlari muvaffaqiyatli bajarilgan. Haqiqiy qurilmadagi kamera aniqligi hali foydalanuvchi sinovini talab qiladi.
+Bir qurilmada yoki xonada ovozli suhbatdosh bo‘lmasa, ishora o‘z qurilmangizda eshitiladi. Ovozli suhbatdosh bo‘lsa, ovoz uning qurilmasidan chiqadi. O‘zingiz ham eshitish uchun chatdagi ishorangiz yonida karnay tugmasini bosing.
 
-## Python
+Noaniq so‘z to‘g‘ri bo‘lsa, xonada **Ovozda yuborish**, bir qurilmada **So‘zni aytish** tugmasini bosing. Xato bo‘lsa, qayta ko‘rsatish tugmasini bosing. Brauzer ijroni to‘xtatsa, **Ovozni eshitish uchun bosing** tugmasi tayyor ovozni ishga tushiradi. Tez takrorlash uchun oxirgi 8 tagacha qisqa ovoz brauzer xotirasida saqlanadi va suhbatdan chiqishda o‘chiriladi.
 
-`python-vision/` ichida ixtiyoriy FastAPI + MediaPipe + OpenCV serveri bor. U alohida deploy qilinmagan; saytdagi kamera brauzer modelidan foydalanadi.
+## Bir qurilmada yuzma-yuz suhbat
 
-## Kamera yangilanishi
+- Hisobga kirib **Bir qurilmada suhbat**, keyin **Suhbatni boshlash** tugmasini bosing va brauzerga mikrofondan hamda kameradan foydalanishga ruxsat bering. Shu tugma bilan suhbatni to‘xtatish mumkin.
+- Kamera yuz va ishora qilayotgan qo‘lni ko‘rishi kerak. Jonli rejimda har bir ishoradan keyin qo‘llarni yarim soniyacha tinch tuting yoki qisqa vaqt kadrdan tushiring. Tizim takroriy tekshiruvdan o‘tgan so‘zni ovozda aytadi. Boshqa takliflarni tasdiqlash, qayta ko‘rsatish yoki tahrirlanadigan gapga qo‘shish mumkin.
+- Ovozli javobdagi tanaffus navbatni yakunlaydi. Matn va ishora ijrosi ekranga chiqadi. Lug‘atda bor iboralar va so‘zlar harakat bilan ko‘rsatiladi. Lug‘atda yo‘q so‘zlar asl yozuvda qoladi. Inkor yoki miqdorni noto‘g‘ri ifodalashi mumkin bo‘lgan tarjimalar matnda ko‘rsatiladi. Ijroni pauza qilish, ishoralar orasida yurish va xabarni qayta ko‘rish mumkin.
+- **Videofayl** orqali yozuvni boshidan oxirigacha tekshirish, kadrdagi tarjimon burchagini tanlash va taklif qilingan so‘zning vaqtiga qaytish mumkin. Ovozga yuborish foydalanuvchi tasdig‘ini talab qiladi.
+- Kamera, videofayl va ishora ijrosi qurilmada ishlaydi. Nutqni matnga aylantirishda audio, ovoz yaratishda matn ElevenLabs’ga yuboriladi. Bunga internet kerak. Suhbat xabarlari sahifa xotirasida turadi.
 
-Ikki qo‘lni kuzatish, qo‘l nuqtalari geometriyasi orqali zaxira aniqlash, GPU/CPU va Hand Landmarker zaxira yuklanishi, salomlashishda bir necha yo‘nalish almashishini tekshirish qo‘shilgan. Mayda titrash, bir martalik surish va vertikal harakat salomlashish deb qabul qilinmaydi. Kamera yuklanish/xato holatlari, qayta yuklash va yo‘riqnoma ko‘rsatiladi. Bu avtomatlashtirilgan va simulyatsiya testlari bilan tekshirilgan; haqiqiy qurilmada kamera sinovi hali kerak.
+## Lug‘atdan namuna ko‘rish
+
+Xonada kamera yoqilgach **Namuna** tugmasini bosing. Bir qurilmada **Ishora namunalari** bo‘limini oching. Lotin yoki kirill yozuvida qidiring. Natijadagi ishorani faqat siz ko‘rasiz. Suhbatdosh javob berganda uning gapi ustun turadi. [Lug‘at manbalari va sinov chegaralari](UZSL-SOURCES.md).
+
+## Ishora ijrosi
+
+Kamera va mikrofonni yoqmasdan ham **«Rahmat» ishorasini ko‘rish** tugmasi orqali 3D tarjimonni tekshirish mumkin. O‘ng tomonga «Assalomu alaykum. Iltimos, kitobni oching» deb yozib, **Ishorada ko‘rsatish** tugmasini bosing. Ovozli suhbatda bu ijro o‘z-o‘zidan boshlanadi.
+
+Tarjimon beldan yuqori ko‘rinadi. Ishora rejimida o‘zingiz yozgan matnni yuborganingizdan keyin ham ijro boshlanadi. Jonli mikrofon taxminan 0,85 soniyalik sukutni gap tugashi deb oladi. Uzoq nutq yozuvlari 45 soniyagacha bo‘lgan qismlarda matnga aylantirilishi mumkin. Ilova qismlarni gap yakunida birlashtirib, keyin chatga va tarjimonga beradi. Taxminan uch daqiqadan ortiq uzluksiz nutq yoki yozuvdagi uzilish haqida ogohlantiradi.
+
+Ijro tezligi qo‘l va barmoqlar harakatiga qarab moslashadi. Avval ko‘p so‘zli iboralar tanlanadi. Tinish belgilari va harakatlar orasidagi o‘tishlarga qarab pauza va tezlik o‘zgaradi. Lug‘at yozuvlaridagi ortiqcha kutish vaqti faqat ijro paytida qisqaradi. Kameradagi ishoralarni tekshirishda asl yozuv to‘liq ishlatiladi.
+
+### Microsoft Rocketbox tarjimoni
+
+Mahalliy server va tayyor yig‘ilma bir xil [Business Female 01](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_01) modelidan foydalanadi. Model ilovaning `public/vision/avatar/signer.glb` faylida saqlanadi. Alohida yuklash talab qilinmaydi. Modelni tarqatganda [MIT litsenziyasini](public/vision/avatar/LICENSE.txt) saqlang. [Manba va o‘zgartirishlar](public/vision/avatar/SOURCE.md) faylida asl materiallar hamda tayyor modelning SHA-256 qiymatlari berilgan.
+
+Modelning 30 ta barmoq bo‘g‘imi va yuz ifodasi uchun 52 ta boshqaruvi bor. Yuz, qo‘l va kiyim sirti silliqlandi. Ilova teri rangini va ko‘zga tushadigan yorug‘likni sahnada sozlaydi. Qosh va qovoq harakatlari ishora yozuvidagi 14 ta nuqta asosida hisoblanadi. Yozuvlarda lab va qorachiq nuqtalari yo‘q. Tarjimon lab harakati yoki imo-ishora tilidagi barcha grammatik yuz ifodalarini tiklay olmaydi.
+
+Ilova qo‘l, bosh va barmoqlarni yozilgan harakatlarga moslaydi. Har bir ishoraning asl davomiyligi saqlanadi. Keyingi harakat oldindan yuklanadi, ishoralar oralig‘ida bo‘g‘imlar silliq o‘tadi. WebGL 2 ishlamasa soddalashtirilgan chizma chiqadi. 38 ta qo‘shimcha harakat manbasi va ularni ommaviy tarqatishdan oldin tekshiriladigan jihatlar [manba izohida](public/vision/sign-motion/NOTICE-uzslr.txt) keltirilgan.
+
+Kamera va ikkala model alohida fon jarayonlarida ishlaydi. 3D sahna ham brauzer imkon bersa alohida jarayonda chiziladi. Modullar birinchi marta yuklanayotganda ham suhbatni to‘xtatish mumkin. MediaPipe Holistic versiyasi aniq belgilangan. Uni yangilashda `scripts/vision-assets.mjs` dagi WebGL moslashuvini qayta tekshiring.
+
+## Modellar va tekshiruv
+
+MediaPipe Holistic yuz, qo‘l va tana nuqtalarini ajratadi. Brauzer ikkita ONNX modelini bajaradi. Ovoz Davronbek bilan Eleven v4 orqali, nutqni tanish Scribe v2 bilan ishlaydi. Natijalarni takrorlash ko‘rsatmalari va per-so‘z xulosalari [baholash hisobotida](SIGN-EVALUATION.md). Avvalgi integratsiya tarixi [UZSL-INTEGRATION.md](UZSL-INTEGRATION.md) faylida.
+
+```sh
+npm test
+node scripts/check-sign-frames.mjs --full
+npm run build
+npm run preview
+```
+
+Loyiha React, Vite va Cloudflare Worker’dan foydalanadi. `python-vision/` eski ixtiyoriy modul. Mahalliy suhbat uchun uni ishga tushirish shart emas. Dizayn materiallarining manbalari [ASSETS.md](ASSETS.md) faylida.

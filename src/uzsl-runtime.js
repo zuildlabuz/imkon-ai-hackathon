@@ -1,30 +1,360 @@
-import {preprocessSequence,decodePrediction} from './uzsl';
-let holisticScript;
-function loadHolistic(){
- if(globalThis.Holistic)return Promise.resolve();
- if(!holisticScript)holisticScript=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='/vision/holistic/holistic.js';script.onload=resolve;
-  script.onerror=()=>{script.remove();holisticScript=null;reject(new Error('Kamera kutubxonasi yuklanmadi. Qayta urinib ko‘ring.'));};document.head.appendChild(script);
- });
- return holisticScript;
+import {attachHands} from './hand-tracking.js';
+import {traceCamera} from './camera-diagnostics.js';
+import {withDeadline} from './with-deadline.js';
+
+const options = {
+  modelComplexity:1, smoothLandmarks:true, enableSegmentation:false,
+  refineFaceLandmarks:false, minDetectionConfidence:.5, minTrackingConfidence:.5
+};
+
+// Each pipeline has at most one outstanding job. Closing terminates the WASM
+// runtime even if a download or an inference has stopped responding.
+function channel(worker, signal) {
+  let pending = null, failure;
+  function close(error = new DOMException('To‘xtatildi.', 'AbortError')) {
+    if (failure) return;
+    failure = error;
+    worker.terminate();
+    pending?.reject(error);
+    pending = null;
+    signal.removeEventListener('abort',abort);
+  }
+  const abort = () => close(signal.reason);
+  signal.addEventListener('abort',abort,{once:true});
+  worker.onerror = event => {
+    event.preventDefault();
+    close(Error(event.message || 'Modelni ishga tushirib bo‘lmadi.'));
+  };
+  worker.onmessageerror = () => close(Error('Model javobini o‘qib bo‘lmadi.'));
+  worker.onmessage = ({data}) => {
+    if (!pending) return;
+    if (data.error) pending.reject(Error(data.error));
+    else pending.resolve(data.value);
+    pending = null;
+  };
+  function send(data,transfer=[],timeout=15000) {
+    if (failure) return Promise.reject(failure);
+    if (pending) return Promise.reject(Error('Avvalgi tahlil tugamadi.'));
+    return withDeadline(active => new Promise((resolve,reject) => {
+      active.addEventListener('abort',()=>close(active.reason),{once:true});
+      pending = {resolve,reject};
+      try { worker.postMessage(data,transfer); }
+      catch (error) { pending = null; reject(error); }
+    }), signal, timeout, 'Modeldan javob kechikdi. Qayta urinib ko‘ring.');
+  }
+  return {send,close};
 }
-export async function createUzslEngine(onResults){
- const [ort]=await Promise.all([import('onnxruntime-web/wasm'),loadHolistic()]);
- ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=new URL('/vision/onnx/',globalThis.location.href).href;ort.env.wasm.initTimeout=45000;
- const session=await ort.InferenceSession.create('/vision/uzslr-50.onnx',{executionProviders:['wasm'],graphOptimizationLevel:'all'});
- let tracker;
- try{
-  tracker=new globalThis.Holistic({locateFile:file=>'/vision/holistic/'+file});
-  tracker.setOptions({modelComplexity:0,smoothLandmarks:true,enableSegmentation:false,refineFaceLandmarks:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
-  tracker.onResults(onResults);await tracker.initialize();
- }catch(e){await session.release();tracker?.close();throw e;}
- return {
-  async track(video){await tracker.send({image:video});},
-  async predict(frames){
-   const input=preprocessSequence(frames);
-   const output=await session.run({landmarks:new ort.Tensor('float32',input,[1,32,708])});
-   return decodePrediction(output.logits.data);
-  },
-  async close(){await tracker.close();await session.release();}
- };
+
+let holisticScript;
+async function browserTracker(onResults,signal) {
+  if (!globalThis.Holistic) {
+    holisticScript ??= new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = '/vision/holistic/holistic.js';
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        holisticScript = null;
+        reject(Error('Kamera kutubxonasi yuklanmadi.'));
+      };
+      document.head.appendChild(script);
+    });
+    await holisticScript;
+  }
+  signal.throwIfAborted();
+  const tracker = new globalThis.Holistic({locateFile:file=>'/vision/holistic/'+file});
+  tracker.setOptions(options);
+  tracker.onResults(result => {
+    result.image?.close?.();
+    if (!signal.aborted) onResults(result);
+  });
+  try {
+    await tracker.initialize();
+    signal.throwIfAborted();
+  } catch (error) {
+    await tracker.close();
+    throw error;
+  }
+  return {
+    track(frame,reduce,reset,useLite) {
+      if (useLite) tracker.setOptions({modelComplexity:0});
+      if (reset) tracker.reset();
+      return tracker.send({image:frame});
+    },
+    close:()=>tracker.close()
+  };
+}
+
+// Landmarks are normalized. Reduce only the worker's input copy after a
+// sustained camera slowdown, preserving the preview and file analysis detail.
+export async function captureBitmap(frame,reduce=false) {
+  const w=frame.videoWidth,h=frame.videoHeight;
+  if(reduce && w && h && Math.max(w,h)>448) {
+    const scale=448/Math.max(w,h);
+    try {
+      return await createImageBitmap(frame,{
+        resizeWidth:Math.max(1,Math.round(w*scale)),
+        resizeHeight:Math.max(1,Math.round(h*scale)),resizeQuality:'low'
+      });
+    } catch (error) {
+      if(!(error instanceof TypeError) && error.name!=='NotSupportedError')throw error;
+    }
+  }
+  return createImageBitmap(frame);
+}
+
+// Camera tracking works on a local crop. Preserve the full preview and the
+// original coordinate system expected by the collector and both classifiers.
+export function cameraRegion(result, width, height) {
+  const left=result.poseLandmarks?.[11], right=result.poseLandmarks?.[12];
+  if (![left,right].every(p=>Number.isFinite(p?.x) && Number.isFinite(p.y) && (p.visibility??1)>.55)) return null;
+  const span=Math.hypot((left.x-right.x)*width,(left.y-right.y)*height);
+  if (span < Math.max(width,height)*.035) return null;
+  const cx=(left.x+right.x)*width/2, cy=(left.y+right.y)*height/2;
+  // Include raised hands, extended elbows and the area below the chest.
+  const w=Math.min(width,Math.ceil(Math.max(width*.38,span*3.8)));
+  const h=Math.min(height,Math.ceil(Math.max(height*.46,span*3.2)));
+  if (w*h>width*height*.84) return null;
+  const x=Math.max(0,Math.min(width-w,Math.round(cx-w*.5)));
+  const y=Math.max(0,Math.min(height-h,Math.round(cy-h*.42)));
+  return {x,y,w,h};
+}
+
+export function remapLandmarks(result, region, width, height) {
+  if (!region) return result;
+  const {x,y,w,h}=region;
+  for (const key of ['poseLandmarks','faceLandmarks','leftHandLandmarks','rightHandLandmarks']) {
+    for (const p of result[key] || []) {
+      p.x=(x+p.x*w)/width;
+      p.y=(y+p.y*h)/height;
+      if (Number.isFinite(p.z)) p.z*=w/width;
+    }
+  }
+  return result;
+}
+
+function nearEdge(result, region, width, height) {
+  const {x,y,w,h}=region;
+  return [result.leftHandLandmarks,result.rightHandLandmarks].some(hand=>hand?.some(p=>
+    (x>0 && p.x*width<x+w*.09) || (x+w<width && p.x*width>x+w*.91) ||
+    (y>0 && p.y*height<y+h*.09) || (y+h<height && p.y*height>y+h*.91)));
+}
+
+function isDim(data) {
+  let sum=0, bright=0;
+  for (let i=0;i<data.length;i+=4) {
+    const luma=(data[i]*3+data[i+1]*6+data[i+2])/10;
+    sum+=luma;
+    if (luma>100) bright++;
+  }
+  return sum*4/data.length<58 && bright*4/data.length<.12;
+}
+
+// Change the crop only when the signer moves substantially. Reinitializing
+// Holistic every frame would lose its temporal hand tracking.
+export function liveFraming() {
+  let region=null, width=0,height=0, missed=0, stable=0, cooldown=0, dark=false, measured=-Infinity;
+  let input, meter;
+  function prepare(frame,reduce) {
+    const sourceWidth=frame.videoWidth??frame.width, sourceHeight=frame.videoHeight??frame.height;
+    if (width!==sourceWidth || height!==sourceHeight) {
+      width=sourceWidth; height=sourceHeight;
+      region=null; missed=stable=cooldown=0;
+    }
+    if (!width || !height) return frame;
+    const {x,y,w,h}=region || {x:0,y:0,w:width,h:height};
+    const now=performance.now();
+    if (now-measured>500) {
+      measured=now;
+      meter??=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+      if (meter) {
+        meter.drawImage(frame,x+w*.22,y+h*.12,w*.56,h*.72,0,0,48,36);
+        dark=isDim(meter.getImageData(0,0,48,36).data);
+      }
+    }
+    const scale=Math.min(1,(reduce?448:768)/Math.max(w,h));
+    if (!region && !dark && scale===1) return frame;
+    input??=document.createElement('canvas').getContext('2d',{alpha:false});
+    if (!input) { region=null; return frame; }
+    const iw=Math.round(w*scale),ih=Math.round(h*scale);
+    if (input.canvas.width!==iw || input.canvas.height!==ih) {
+      input.canvas.width=iw; input.canvas.height=ih;
+    }
+    input.filter=dark?'brightness(1.45)':'none';
+    input.drawImage(frame,x,y,w,h,0,0,iw,ih);
+    return input.canvas;
+  }
+  function complete(result) {
+    remapLandmarks(result,region,width,height);
+    // Landmarks refer to the full frame again, even when inference used a crop.
+    if (width>0 && height>0) result.frameAspect=width/height;
+    const next=cameraRegion(result,width,height);
+    const face=result.faceLandmarks?.[1];
+    const hands=result.leftHandLandmarks?.length===21 || result.rightHandLandmarks?.length===21;
+    if (!hands || !face) {
+      if (dark) result.cameraIssue='dark';
+      else if (next && next.w<width*.8) result.cameraIssue='far';
+      else if (face && [15,16].some(index=>{
+        const wrist=result.poseLandmarks?.[index];
+        return wrist?.visibility>.7 && wrist.y<.8 && wrist.y>.1 && wrist.x>.1 && wrist.x<.9;
+      })) result.cameraIssue='focus';
+    }
+    if (cooldown>0) { cooldown--; return result; }
+    if (region && (nearEdge(result,region,width,height) || (!face && ++missed>=3))) {
+      region=null; missed=stable=0; cooldown=8;
+      return result;
+    }
+    if (face) missed=0;
+    // If the full frame cannot resolve a distant person, briefly search
+    // the centre, then return to full view to find an off-centre signer.
+    if (!region && !face && !next && ++missed>=4 && width && height) {
+      const w=Math.round(width*.6),h=Math.round(height*.74);
+      region={x:Math.floor((width-w)/2),y:Math.floor((height-h)/2),w,h};
+      missed=stable=0;
+      return result;
+    }
+    if (next && !nearEdge(result,next,width,height)) {
+      stable++;
+      if (stable>=2 && (!region || Math.abs(region.x-next.x)>region.w*.13 ||
+         Math.abs(region.y-next.y)>region.h*.13 || Math.abs(region.w-next.w)>region.w*.2)) {
+        region=next; stable=missed=0;
+      }
+    } else {
+      stable=0;
+      if (region && face && !next && result.poseLandmarks?.[11]?.visibility>.7) {
+        region=null; cooldown=6;
+      }
+    }
+    return result;
+  }
+  return {prepare,complete,get region(){return region;}};
+}
+
+async function createTracker(onResults,signal,live=false) {
+  if (!live) return connectTracker(onResults,signal);
+  const camera=liveFraming();
+  let previous=null,lite=false,hands=null,attempted=false,anchor=null,lastHands=null;
+  let refresh=null,anchorAt=-Infinity,currentAt=0,anchorBox,anchorEpoch=0,epoch=0;
+  const tracker=await connectTracker(result=>{
+    if (anchorEpoch===epoch) {
+      // Store observations in crop space. complete() mutates its input when
+      // remapping to the full frame, so use separate arrays in that case.
+      anchor=anchorBox?structuredClone(result):result;
+      anchorAt=currentAt;
+    }
+    if (!refresh) onResults(camera.complete(result));
+  },signal);
+
+  async function startHands() {
+    attempted=true;
+    let worker;
+    try {
+      worker=channel(new Worker(new URL('./hand-track.worker.js',import.meta.url),{type:'module'}),signal);
+      await worker.send({},[],25000);
+      signal.throwIfAborted();
+      hands=worker;
+      traceCamera('hand-worker-ready');
+    } catch {
+      worker?.close();
+      if(!signal.aborted)traceCamera('hand-worker-fallback');
+    }
+  }
+
+  function updateBody(input,now,useLite) {
+    const reset=previous!==camera.region;
+    previous=anchorBox=camera.region;
+    currentAt=now;
+    anchorEpoch=epoch;
+    return tracker.track(input,false,reset,useLite);
+  }
+
+  return {
+    reset(){epoch++;anchor=null;lastHands=null;},
+    async track(frame,reduce,slow) {
+      const now=performance.now();
+      if(reduce && !attempted && tracker.background)void startHands();
+      const input=camera.prepare(frame,reduce || !!hands);
+      const useLite=(slow||!!hands) && !lite;
+      if (useLite) lite=true;
+      const needsAnchor=!anchor || anchorBox!==camera.region || now-anchorAt>950;
+      if (!hands || needsAnchor) {
+        if (refresh) await refresh;
+        signal.throwIfAborted();
+        lastHands=null;
+        return updateBody(input,performance.now(),useLite);
+      }
+      // Face and shoulder observations are short-lived. Refresh them in
+      // parallel rather than blocking every fingertip sample on full Holistic.
+      const context=anchor,box=anchorBox;
+      if(!refresh && now-anchorAt>=350) {
+        refresh=updateBody(input,now,useLite).catch(()=>{anchor=null;})
+          .finally(()=>{refresh=null;});
+      }
+      const image=await captureBitmap(input);
+      if(signal.aborted){image.close();signal.throwIfAborted();}
+      let observed;
+      try {observed=await hands.send({image},[image],2500);}
+      catch(error){
+        hands.close();hands=null;
+        traceCamera('hand-worker-fallback');
+        throw error;
+      }
+      if(signal.aborted)return;
+      const result=attachHands(context,observed,lastHands);
+      lastHands=box?structuredClone(result):result;
+      onResults(camera.complete(box?structuredClone(result):result));
+    },
+    close(){hands?.close();return tracker.close();}
+  };
+}
+
+async function connectTracker(onResults,signal) {
+  if (!globalThis.OffscreenCanvas || !globalThis.createImageBitmap) return browserTracker(onResults,signal);
+  let tracking;
+  try {
+    tracking = channel(new Worker('/vision/holistic/track-worker.js'),signal);
+    await tracking.send({options},[],45000);
+    return {
+      background:true,
+      async track(frame,reduce,reset,useLite) {
+        const image = await captureBitmap(frame,reduce);
+        if (signal.aborted) { image.close(); signal.throwIfAborted(); }
+        const result = await tracking.send({image,reset,useLite},[image]);
+        if (!signal.aborted) onResults(result);
+      },
+      close:()=>tracking.close()
+    };
+  } catch (error) {
+    tracking?.close();
+    signal.throwIfAborted();
+    console.warn('Kamera brauzer rejimiga o‘tdi.',error.message);
+    return browserTracker(onResults,signal);
+  }
+}
+
+export async function createUzslEngine(onResults,signal,live=false) {
+  const lifetime = new AbortController();
+  const abort = () => lifetime.abort();
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort',abort,{once:true});
+  let tracker;
+  function close() {
+    signal?.removeEventListener('abort',abort);
+    abort();
+    return tracker?.close();
+  }
+  try {
+    const model = channel(new Worker(new URL('./uzsl-model.worker.js',import.meta.url),{type:'module'}),lifetime.signal);
+    const ready = createTracker(onResults,lifetime.signal,live).then(result=>{tracker=result;});
+    await withDeadline(()=>Promise.all([ready,model.send({initialize:true},[],50000)]),
+      lifetime.signal,55000,'Kamera tayyorlanmadi. Qayta urinib ko‘ring.');
+    return {
+      track:tracker.track,reset:tracker.reset,
+      predict:(frames,body)=>model.send({frames,body}),
+      close
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }

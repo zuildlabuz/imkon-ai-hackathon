@@ -14,3 +14,6 @@ __pycache__/
 
 # Also ignore local dependency links used for verification.
 node_modules
+
+# Non-commercial preview assets, kept outside published bundles.
+.local-models/

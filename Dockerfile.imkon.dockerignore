@@ -1,0 +1,11 @@
+**
+!package.json
+!scripts/
+!scripts/lan-server.mjs
+!scripts/serve-production.mjs
+!worker/
+!worker/index.js
+!worker/rooms.js
+!dist/
+!dist/client/
+!dist/client/**

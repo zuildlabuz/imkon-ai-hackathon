@@ -1,4 +1,6 @@
-# Imkon AI: ma’lumotlar va o‘zbek imo-ishora integratsiyasi
+# Imkon AI — avvalgi UzSLR integratsiyasi
+
+Bu avvalgi 50 ishorali versiyaning tarixiy qaydi. Amaldagi mahalliy ikki tomonlama suhbat, ikkala yangi sinov yo‘nalishi va aniqlik natijalari [SIGN-EVALUATION.md](SIGN-EVALUATION.md) faylida.
 
 Tekshiruv: 2026-12-15. Ishchi nusxa: `imkon-ai-hackathon`. Sayt: https://imkon.zuildlab.uz.
 

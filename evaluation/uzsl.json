@@ -1,0 +1,1061 @@
+{
+  "date": "2026-12-15",
+  "models": {
+    "uzslr": {
+      "repository": "https://github.com/akkomron/uzslr-isolated-dynamic",
+      "commit": "23c8bdcac9fedde497626656d3656e8ff7477208",
+      "license_source": "https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md",
+      "name": "UzSLR isolated dynamic Uzbek signs",
+      "classes": 50,
+      "frames": 32,
+      "channels": 708,
+      "onnx_sha256": "bc688879692161eedcbd919e754ebd6f08db66b0d1fae90b463ba1243bba3b97",
+      "weights_sha256": "af1880b34f2fd06d31159c4aa3ed753031961f06a5523da7972c7576c8e49065",
+      "license": "MIT (author Hugging Face Space metadata)",
+      "limitations": "50 isolated signs; no unknown class; not continuous sign language translation"
+    },
+    "bigru": {
+      "repository": "https://github.com/sayfullo1994sm-byte/uzbek-sign-language-ai",
+      "commit": "2fec9468f37f772b16a35a81cd3cf8d8aa7d15c6",
+      "license": "MIT",
+      "classes": 1456,
+      "onnx_sha256": "285b336971ab288174d9b09bad8be3a60154eaaf407d9b738e81d1b0dab8dde7",
+      "weights_sha256": "a92f6bab76a7f6021c8bff3f7c3c3c2a1854c34a346c1a0c510134cbd545508d",
+      "labels_sha256": "591911354dca41bf78986e0af0158e2267c9a6e92d310b792d323326f14b9edb"
+    }
+  },
+  "units": {
+    "intervals": "seconds",
+    "timeline": "milliseconds"
+  },
+  "method": {
+    "dictionary": "32 evenly spaced frame indices in the first 55% of each demonstration.",
+    "uzslr": "32 evenly spaced frame indices over each entire public example.",
+    "lessons": "Public lesson captions read independently of predictions. Sample full video at 10 fps with MediaPipe Holistic complexity 1. Evaluate each interval at 32 uniformly spaced sample indices, including first and last. Video windows use the separate streaming spotter.",
+    "match": "Exact label after case, apostrophe and underscore normalization.",
+    "template": "Standalone nearest published motion, 24 time steps, 6 tips/wrist per hand, symmetric DTW with band 4, missing-hand penalty 0.65, normalized distance <=0.12, runner-up margin >=0.025."
+  },
+  "totals": {
+    "dictionary": {
+      "uzslr": {
+        "correct": 0,
+        "wrong": 1,
+        "abstained": 11
+      },
+      "bigru": {
+        "correct": 11,
+        "wrong": 0,
+        "abstained": 1
+      },
+      "combined": {
+        "correct": 11,
+        "wrong": 0,
+        "abstained": 1
+      },
+      "automatic": {
+        "correct": 7,
+        "wrong": 0,
+        "abstained": 5
+      },
+      "template": {
+        "correct": 7,
+        "wrong": 1,
+        "abstained": 4
+      }
+    },
+    "uzslr": {
+      "uzslr": {
+        "correct": 3,
+        "wrong": 1,
+        "abstained": 7
+      },
+      "bigru": {
+        "correct": 0,
+        "wrong": 1,
+        "abstained": 10
+      },
+      "combined": {
+        "correct": 3,
+        "wrong": 1,
+        "abstained": 7
+      },
+      "automatic": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 11
+      },
+      "template": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 11
+      }
+    },
+    "lesson-48": {
+      "uzslr": {
+        "correct": 0,
+        "wrong": 3,
+        "abstained": 9
+      },
+      "bigru": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 12
+      },
+      "combined": {
+        "correct": 0,
+        "wrong": 3,
+        "abstained": 9
+      },
+      "automatic": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 12
+      },
+      "template": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 12
+      }
+    },
+    "lesson-56": {
+      "uzslr": {
+        "correct": 1,
+        "wrong": 1,
+        "abstained": 20
+      },
+      "bigru": {
+        "correct": 0,
+        "wrong": 1,
+        "abstained": 21
+      },
+      "combined": {
+        "correct": 1,
+        "wrong": 2,
+        "abstained": 19
+      },
+      "automatic": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 22
+      },
+      "template": {
+        "correct": 0,
+        "wrong": 0,
+        "abstained": 22
+      }
+    }
+  },
+  "clips": [
+    {
+      "source": "dictionary",
+      "file": "dictionary-136-bahor.mp4",
+      "url": "https://imo-ishora.uz/dictionary/3-fasllar/136-bahor",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/3-fasllar/136-bahor/136-bahor/136-bahor-signvideo-gwwcx5.mp4",
+      "sha256": "dd6bbd74de59d06380c23ea40dd37c3efab85d65ede1a5d52c67dac77b59e9a0",
+      "expected": "bahor",
+      "uzslr": null,
+      "bigru": "Bahor",
+      "combined": "Bahor",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-137-kuz.mp4",
+      "url": "https://imo-ishora.uz/dictionary/3-fasllar/137-kuz",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/3-fasllar/137-kuz/137-kuz/137-kuz-signvideo-tE5Ihl.mp4",
+      "sha256": "fcd8f31683c524dd3cc5725da4f6d39319ec937d3626d767d3cec265112c4efe",
+      "expected": "kuz",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": "Sentabr"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-138-qish.mp4",
+      "url": "https://imo-ishora.uz/dictionary/3-fasllar/138-qish",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/3-fasllar/138-qish/138-qish/138-qish-signvideo-2Nu2D6.mp4",
+      "sha256": "17d514f8058c550c805dafba152c2585a90f403d2d3108ff18e8a3e330b63d02",
+      "expected": "qish",
+      "uzslr": null,
+      "bigru": "Qish",
+      "combined": "Qish",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-139-yoz.mp4",
+      "url": "https://imo-ishora.uz/dictionary/3-fasllar/139-yoz",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/3-fasllar/139-yoz/139-yoz/139-yoz-signvideo-q29fK0.mp4",
+      "sha256": "b6f488c820944dffc559f0d9ea11e09bdcbb159e7c340982cb99757602334f1d",
+      "expected": "yoz",
+      "uzslr": null,
+      "bigru": "Yoz",
+      "combined": "Yoz",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-252-bola.mp4",
+      "url": "https://imo-ishora.uz/dictionary/8-oila/252-bola",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/8-oila/252-bola/252-bola/252-bola-signvideo-DREO7L.mp4",
+      "sha256": "fe4a4bf20dc21461b9e68700900cbf3d51c67362da11c581cdd709726aa3acd1",
+      "expected": "bola",
+      "uzslr": null,
+      "bigru": "Bola",
+      "combined": "Bola",
+      "automatic": "Bola",
+      "template": "Bola"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-257-dada.mp4",
+      "url": "https://imo-ishora.uz/dictionary/8-oila/257-dada",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/8-oila/257-dada/257-dada/257-dada-signvideo-BDHaUA.mp4",
+      "sha256": "0cf81145c872047c32d55bf011ae7c9f64c8af648a1e73af09dde5a545b158b2",
+      "expected": "dada",
+      "uzslr": null,
+      "bigru": "Dada",
+      "combined": "Dada",
+      "automatic": "Dada",
+      "template": "Dada"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-752-bozor-752.mp4",
+      "url": "https://imo-ishora.uz/dictionary/11-mahalla/752-bozor-752",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/11-mahalla/752-bozor-752/752-bozor-752/752-bozor-752-signvideo-ZBnYYt.mp4",
+      "sha256": "02ad70b107bafd0adee0290f6b15466d6490ebea23497ac3975f16f656d488ef",
+      "expected": "bozor",
+      "uzslr": null,
+      "bigru": "Bozor",
+      "combined": "Bozor",
+      "automatic": "Bozor",
+      "template": null
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-586-futbol.mp4",
+      "url": "https://imo-ishora.uz/dictionary/10-sport/586-futbol",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/10-sport/586-futbol/586-futbol/586-futbol-signvideo-AaokRM.mp4",
+      "sha256": "898589cceeee573aa11ab7dfe4b01bbe748f28b6863b929036244bb9247a35eb",
+      "expected": "futbol",
+      "uzslr": null,
+      "bigru": "Futbol",
+      "combined": "Futbol",
+      "automatic": "Futbol",
+      "template": "Futbol"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-1290-bozor-1290.mp4",
+      "url": "https://imo-ishora.uz/dictionary/15-bozor-va-bozorlik/1290-bozor-1290",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/15-bozor-va-bozorlik/1290-bozor-1290/1290-bozor-1290/1290-bozor-1290-signvideo-AX8oKs.mp4",
+      "sha256": "1ccd39bb714af64e938b5c66e6e85f0e51f74cf70be0a2be27231a1aad212e91",
+      "expected": "bozor",
+      "uzslr": null,
+      "bigru": "Bozor",
+      "combined": "Bozor",
+      "automatic": "Bozor",
+      "template": "Bozor"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-1349-osimlik-yogi.mp4",
+      "url": "https://imo-ishora.uz/dictionary/15-bozor-va-bozorlik/1349-osimlik-yogi",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/15-bozor-va-bozorlik/1349-osimlik-yogi/1349-osimlik-yogi/1349-osimlik-yogi-signvideo-7iStvw.mp4",
+      "sha256": "27b41d925508cb798838465618deca1330405375868455dad5dd4e50362fda03",
+      "expected": "o'simlik_yog'i",
+      "uzslr": null,
+      "bigru": "O‘simlik yog‘i",
+      "combined": "O‘simlik yog‘i",
+      "automatic": "O‘simlik yog‘i",
+      "template": "O‘simlik yog‘i"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-1067-metro.mp4",
+      "url": "https://imo-ishora.uz/dictionary/13-transport/1067-metro",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/13-transport/1067-metro/1067-metro/1067-metro-signvideo-k3pLV4.mp4",
+      "sha256": "3f430bdeb1ae5d5d9b264b262b259dc2c6c27486ea049d1ea428bfbb43ac9f96",
+      "expected": "metro",
+      "uzslr": "mehribon",
+      "bigru": "Metro",
+      "combined": "Metro",
+      "automatic": "Metro",
+      "template": "Metro"
+    },
+    {
+      "source": "dictionary",
+      "file": "dictionary-1212-likopcha.mp4",
+      "url": "https://imo-ishora.uz/dictionary/14-ozbek-urf-odatlari-va-madaniyati/1212-likopcha",
+      "mediaUrl": "https://dkn3dg181el03.cloudfront.net/uzsl/public/dictionary/14-ozbek-urf-odatlari-va-madaniyati/1212-likopcha/1212-likopcha/1212-likopcha-signvideo-688KdR.mp4",
+      "sha256": "6d61d539d56989e51cfac873d92b9dc9cfe88c9b3452d4400c9f952dec665a58",
+      "expected": "likopcha",
+      "uzslr": null,
+      "bigru": "Likopcha",
+      "combined": "Likopcha",
+      "automatic": null,
+      "template": "Likopcha"
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-assalomu_alaykum.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/assalomu_alaykum.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/assalomu_alaykum.mp4",
+      "sha256": "4858ba640d87cb1b1853ff036c0135566acd2447a38150353170743d68a2722d",
+      "expected": "assalomu_alaykum",
+      "uzslr": "assalomu alaykum",
+      "bigru": null,
+      "combined": "assalomu alaykum",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-bahor.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/bahor.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/bahor.mp4",
+      "sha256": "a810af860ac37cfa7413cb4cdc98f679ed5ca4b31b7a76c427ef7584ce2b5e63",
+      "expected": "bahor",
+      "uzslr": "bahor",
+      "bigru": null,
+      "combined": "bahor",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-bozor.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/bozor.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/bozor.mp4",
+      "sha256": "2cb30f7b0f52b408e8a0f9a40619d2b115fcc1ca0b9aa854c32c942524c3b37c",
+      "expected": "bozor",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-futbol.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/futbol.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/futbol.mp4",
+      "sha256": "2eab054b2c38ad3b5f76b128328ae272d5fe77e4d94ad012107e3b68a917b309",
+      "expected": "futbol",
+      "uzslr": "jismoniy tarbiya",
+      "bigru": null,
+      "combined": "jismoniy tarbiya",
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-iltimos.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/iltimos.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/iltimos.mp4",
+      "sha256": "0c359342daf8049972e12a89736801c1b9a6799bc3e30023daeec5080ec39bbb",
+      "expected": "iltimos",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-kitob.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/kitob.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/kitob.mp4",
+      "sha256": "dac96b3662c246e7e31cebc6f8e48949dda90ca35cd46726cc3a5ddf099cd3dc",
+      "expected": "kitob",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-likopcha.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/likopcha.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/likopcha.mp4",
+      "sha256": "377ed15bb4cc7dbadc8d7cd4c986ba6c75a0d816c5c99ffcab6b7a59a655d065",
+      "expected": "likopcha",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-metro.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/metro.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/metro.mp4",
+      "sha256": "0c4eb85abcd15851a43d1b443377bce331a37f588a2d0bb9fad1c14702baa6b2",
+      "expected": "metro",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-o%27simlik_yog%27i.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/o%27simlik_yog%27i.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/o%27simlik_yog%27i.mp4",
+      "sha256": "345780b2b6a83c6f73f2498966fc5e26e89b686241d4dbc96c65f282ea9b8755",
+      "expected": "o'simlik_yog'i",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-qish.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/qish.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/qish.mp4",
+      "sha256": "07331f3059222890acf7e3946011b95376ba2c8d0ea5dddf085631075426af70",
+      "expected": "qish",
+      "uzslr": null,
+      "bigru": null,
+      "combined": null,
+      "automatic": null,
+      "template": null
+    },
+    {
+      "source": "uzslr",
+      "file": "uzslr-quyon.mp4",
+      "url": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/quyon.mp4",
+      "mediaUrl": "https://raw.githubusercontent.com/akkomron/uzslr-isolated-dynamic/23c8bdcac9fedde497626656d3656e8ff7477208/web_app/sign_videos/quyon.mp4",
+      "sha256": "c792d51808b1755ed7d3c47b9d120dc9fcc595ff4983d84e5313cd3c557c8eca",
+      "expected": "quyon",
+      "uzslr": "quyon",
+      "bigru": "Fikr almashish",
+      "combined": "quyon",
+      "automatic": null,
+      "template": null
+    }
+  ],
+  "recordings": [
+    {
+      "id": "lesson-48",
+      "url": "https://t.me/imoishora/48",
+      "sha256": "9b3e519e345be939c6922898e0329f153be6788e77b0aa13ed3f45f4b3ceafeb",
+      "durationSec": 56.708,
+      "region": "full",
+      "sampleCount": 567,
+      "visibleCount": 479,
+      "lastTimeMs": 56625,
+      "timeline": [
+        {
+          "label": "qorong'i",
+          "text": "qorong‘i",
+          "start": 15500,
+          "end": 17708
+        }
+      ],
+      "intervals": [
+        {
+          "startSec": 5,
+          "endSec": 8.25,
+          "expected": "ranglar",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 8.25,
+          "endSec": 11.5,
+          "expected": "qizil",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 11.5,
+          "endSec": 14.75,
+          "expected": "pushti",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 14.75,
+          "endSec": 18.75,
+          "expected": "to‘q sariq",
+          "exactLabelAvailable": false,
+          "uzslr": "qorong‘i",
+          "bigru": null,
+          "combined": "qorong‘i",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 18.75,
+          "endSec": 23,
+          "expected": "sariq",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 23,
+          "endSec": 30,
+          "expected": "jigarrang",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 30,
+          "endSec": 33.75,
+          "expected": "binafsharang",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 33.75,
+          "endSec": 37.75,
+          "expected": "yashil",
+          "exactLabelAvailable": true,
+          "uzslr": "javob",
+          "bigru": null,
+          "combined": "javob",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 37.75,
+          "endSec": 43.75,
+          "expected": "oq",
+          "exactLabelAvailable": false,
+          "uzslr": "javob",
+          "bigru": null,
+          "combined": "javob",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 43.75,
+          "endSec": 47.25,
+          "expected": "qora",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 47.25,
+          "endSec": 50.25,
+          "expected": "kulrang",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 50.25,
+          "endSec": 53.5,
+          "expected": "moviyrang",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        }
+      ]
+    },
+    {
+      "id": "lesson-56",
+      "url": "https://t.me/imoishora/56",
+      "sha256": "84620f3ee2c782c3760d15c72d5f12ddae5ee1d192878e3ecbc085aa28318b1e",
+      "durationSec": 88.547,
+      "region": "full",
+      "sampleCount": 886,
+      "visibleCount": 470,
+      "lastTimeMs": 88505,
+      "timeline": [
+        {
+          "label": "Suv polosi",
+          "text": "Suv polosi",
+          "start": 9509,
+          "end": 10510
+        },
+        {
+          "label": "quyon",
+          "text": "quyon",
+          "start": 36203,
+          "end": 38538
+        }
+      ],
+      "intervals": [
+        {
+          "startSec": 5,
+          "endSec": 9.25,
+          "expected": "tabiat",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 9.25,
+          "endSec": 13,
+          "expected": "quyosh",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 13,
+          "endSec": 16,
+          "expected": "oy",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 16,
+          "endSec": 19.25,
+          "expected": "yulduz",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 19.25,
+          "endSec": 22.75,
+          "expected": "yulduzlar",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 22.75,
+          "endSec": 26,
+          "expected": "qor",
+          "exactLabelAvailable": true,
+          "uzslr": "qor",
+          "bigru": null,
+          "combined": "qor",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 26,
+          "endSec": 29.5,
+          "expected": "yomg‘ir",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 29.5,
+          "endSec": 33,
+          "expected": "shamol",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 33,
+          "endSec": 35.75,
+          "expected": "havo",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 35.75,
+          "endSec": 38.75,
+          "expected": "bulut",
+          "exactLabelAvailable": false,
+          "uzslr": "quyon",
+          "bigru": null,
+          "combined": "quyon",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 38.75,
+          "endSec": 41.75,
+          "expected": "sovuq",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 41.75,
+          "endSec": 45.25,
+          "expected": "issiq",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 45.25,
+          "endSec": 49.5,
+          "expected": "osmon",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 49.5,
+          "endSec": 54,
+          "expected": "yer",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 54,
+          "endSec": 58,
+          "expected": "dengiz",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 58,
+          "endSec": 61.5,
+          "expected": "olov",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 61.5,
+          "endSec": 65.25,
+          "expected": "daraxt",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": "Uzum",
+          "combined": "Uzum",
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 65.25,
+          "endSec": 68.5,
+          "expected": "gul",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 68.5,
+          "endSec": 74.75,
+          "expected": "tog‘",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 74.75,
+          "endSec": 78.25,
+          "expected": "suv",
+          "exactLabelAvailable": false,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 78.25,
+          "endSec": 82.5,
+          "expected": "ko‘prik",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        },
+        {
+          "startSec": 82.5,
+          "endSec": 85.25,
+          "expected": "tosh",
+          "exactLabelAvailable": true,
+          "uzslr": null,
+          "bigru": null,
+          "combined": null,
+          "automatic": null,
+          "template": null
+        }
+      ]
+    },
+    {
+      "id": "lesson-133-crop",
+      "url": "https://t.me/imoishora/133",
+      "sha256": "c82f8ceffe3e2038d8b2502e757ae4e6afd9cbe18eaed671a08042445c5d97a1",
+      "durationSec": 117.467,
+      "region": "right",
+      "sampleCount": 1175,
+      "visibleCount": 905,
+      "lastTimeMs": 117400,
+      "timeline": [
+        {
+          "label": "Qadrdon",
+          "text": "Qadrdon",
+          "start": 15200,
+          "end": 18100
+        },
+        {
+          "label": "Qadrdon",
+          "text": "Qadrdon",
+          "start": 43500,
+          "end": 45700
+        },
+        {
+          "label": "Tushuntirmoq",
+          "text": "Tushuntirmoq",
+          "start": 67300,
+          "end": 69500
+        }
+      ],
+      "intervals": []
+    },
+    {
+      "id": "lesson-133",
+      "url": "https://t.me/imoishora/133",
+      "sha256": "c82f8ceffe3e2038d8b2502e757ae4e6afd9cbe18eaed671a08042445c5d97a1",
+      "durationSec": 117.467,
+      "region": "full",
+      "sampleCount": 1175,
+      "visibleCount": 903,
+      "lastTimeMs": 117400,
+      "timeline": [],
+      "intervals": []
+    },
+    {
+      "id": "lesson-long",
+      "region": "full",
+      "sha256": "d156598c7029bf29bdb46e3622393800d3df4856a5674e659be911b17c3b003d",
+      "durationSec": 823.9,
+      "partsInOrder": [
+        {
+          "id": "lesson-48",
+          "url": "https://t.me/imoishora/48",
+          "sha256": "9b3e519e345be939c6922898e0329f153be6788e77b0aa13ed3f45f4b3ceafeb",
+          "durationSec": 56.708
+        },
+        {
+          "id": "lesson-56",
+          "url": "https://t.me/imoishora/56",
+          "sha256": "84620f3ee2c782c3760d15c72d5f12ddae5ee1d192878e3ecbc085aa28318b1e",
+          "durationSec": 88.547
+        },
+        {
+          "id": "lesson-90",
+          "url": "https://t.me/imoishora/90",
+          "sha256": "8003b178b2ba3e868885b64f0800dc94d9c6c5f4251abeb7755685df225b416b",
+          "durationSec": 188.52
+        },
+        {
+          "id": "lesson-73",
+          "url": "https://t.me/imoishora/73",
+          "sha256": "b2425d64220ff919e38d3ec9e023c846dd7c93eb74f153f3e86fdd4888fa6e3a",
+          "durationSec": 87.52
+        },
+        {
+          "id": "lesson-109",
+          "url": "https://t.me/imoishora/109",
+          "sha256": "0f076aad09a5604809a10de12d5b959f9bc5caa4a3bc752f7c3898e04195c3ec",
+          "durationSec": 140.96
+        },
+        {
+          "id": "lesson-154",
+          "url": "https://t.me/imoishora/154",
+          "sha256": "65cc30f730e13a8c0183e54ae67307a11a9608a48a060a13996c119aa0c91dd6",
+          "durationSec": 144.24
+        },
+        {
+          "id": "lesson-133",
+          "url": "https://t.me/imoishora/133",
+          "sha256": "c82f8ceffe3e2038d8b2502e757ae4e6afd9cbe18eaed671a08042445c5d97a1",
+          "durationSec": 117.467
+        }
+      ],
+      "description": "Seven different public clips, normalized to 640x360 at 10 fps, concatenated once each, no audio. No utterance-level reference translation.",
+      "sampleCount": 8239,
+      "visibleCount": 4288,
+      "lastTimeMs": 823800,
+      "timeline": [
+        {
+          "label": "qorong'i",
+          "text": "qorong‘i",
+          "start": 15500,
+          "end": 17700
+        },
+        {
+          "label": "bo'sh",
+          "text": "bo‘sh",
+          "start": 33200,
+          "end": 35400
+        },
+        {
+          "label": "Suv polosi",
+          "text": "Suv polosi",
+          "start": 66200,
+          "end": 68500
+        },
+        {
+          "label": "quyon",
+          "text": "quyon",
+          "start": 92900,
+          "end": 95100
+        },
+        {
+          "label": "maktab",
+          "text": "maktab",
+          "start": 151300,
+          "end": 152600
+        },
+        {
+          "label": "quyon",
+          "text": "quyon",
+          "start": 167100,
+          "end": 169300
+        },
+        {
+          "label": "qidirish",
+          "text": "qidirish",
+          "start": 172600,
+          "end": 173400
+        },
+        {
+          "label": "Kuz",
+          "text": "Kuz",
+          "start": 224600,
+          "end": 226800
+        },
+        {
+          "label": "Fikr almashish",
+          "text": "Fikr almashish",
+          "start": 237300,
+          "end": 239500
+        },
+        {
+          "label": "Kuz",
+          "text": "Kuz",
+          "start": 324000,
+          "end": 325600
+        },
+        {
+          "label": "Elektr go‘sht maydalagich",
+          "text": "Elektr go‘sht maydalagich",
+          "start": 388400,
+          "end": 391300
+        },
+        {
+          "label": "Qadrdon",
+          "text": "Qadrdon",
+          "start": 559800,
+          "end": 561100
+        },
+        {
+          "label": "ot",
+          "text": "ot",
+          "start": 562700,
+          "end": 570500
+        },
+        {
+          "label": "ot",
+          "text": "ot",
+          "start": 578100,
+          "end": 580300
+        },
+        {
+          "label": "ot",
+          "text": "ot",
+          "start": 580900,
+          "end": 583100
+        }
+      ],
+      "intervals": []
+    }
+  ]
+}
