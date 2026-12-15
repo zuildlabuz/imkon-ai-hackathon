@@ -1,5 +1,5 @@
-# GitHub freeze — explicit user constraint
+# GitHub access — user authorization
 
-The user forbids ALL access to this project’s remote GitHub repository from 2026-11-30 23:55 Asia/Tashkent (2026-11-30 18:55 UTC) onward. Do not read, fetch, clone, query, push, change settings, or otherwise access the GitHub repository after that deadline. The user expressly asked to retain this freeze even if they later request another update. Do not suggest or attempt a bypass.
+On 2026-12-15 the user explicitly revoked the previous GitHub freeze and authorized uploading the prepared Imkon AI changes: “cheklovni bekor qil va yangilanishni yukla yuklashga ruhsat beraman”. The previous 2026-11-30 freeze no longer applies.
 
-Before any remote GitHub operation, check the current UTC time. Before the cutoff only, finish authorized source publication. After the cutoff, local work and separately authorized website operations may continue without any GitHub access.
+Remote inspection and publication to `https://github.com/zuildlabuz/imkon-ai-hackathon.git` are authorized for this update. Preserve existing remote commits; do not force-push. Keep live credentials, local environment files, build caches and dependency directories out of the repository.
