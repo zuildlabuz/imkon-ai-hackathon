@@ -1,6 +1,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import {classifyClip} from './uzsl-inference.js';
-import {cameraDictionary,cameraEvidence,uzslrCameraVerifier} from './camera-dictionary.js';
+import {decideCamera} from './camera-review.js';
+import {cameraDictionary,uzslrCameraVerifier} from './camera-dictionary.js';
 
 const sessions = [];
 let nearest,verifyUzslr;
@@ -42,13 +43,12 @@ self.onmessage = async ({data}) => {
     } else {
       const diagnostic=data.diagnose && ['localhost','127.0.0.1','[::1]'].includes(self.location.hostname)
         ? {provider:'wasm',narrow:{},broad:{}} : undefined;
-      const predictions = await classifyClip(ort,sessions,labels,data.frames,data.body,diagnostic);
-      const value=cameraEvidence(predictions,data.body,nearest,verifyUzslr);
+      const {value,conflict}=await decideCamera({...data,nearest,verify:verifyUzslr,
+        infer:(s,b,t,ranks)=>classifyClip(ort,sessions,labels,s,b,s===data.frames?diagnostic:undefined,t,ranks)});
       if(diagnostic) {
         diagnostic.selected=value?.label??null;
         diagnostic.score=value?.score??null;
-        diagnostic.reason=value?.reviewOnly?'dictionary-review':value?null:
-          predictions.uzslr&&predictions.bigru?'model-conflict':'no-candidate';
+        diagnostic.reason=conflict?'model-conflict':value?.reviewOnly?'manual-review':value?null:'no-candidate';
         diagnostic.support=value?.reference?'reference':value?.agreed?'both-models':'none';
       }
       self.postMessage({value,diagnostic});

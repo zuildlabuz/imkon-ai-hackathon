@@ -1,3 +1,4 @@
+import {transcriptionNotice} from './tinyasr.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AudioLines,Check,Clock3,Copy,Hand,Info,MessageCircle,Mic,MicOff,PhoneOff,
   RefreshCw,Send,Settings2,Sparkles,UserRoundPlus,Users,Video,VideoOff,Volume2,VolumeX,X} from 'lucide-react';
@@ -5,6 +6,7 @@ import UzbekSignCamera from './UzbekSignCamera.jsx';
 import SignPlayback from './SignPlayback.jsx';
 import {formatCode,inviteUrl} from './room-client.js';
 import {useRoom} from './use-room.js';
+import {prepareSpeech} from './backend.js';
 
 const sources={voice:'Ovoz',sign:'Imo-ishora',text:'Matn'};
 const timeFormat=new Intl.DateTimeFormat('uz-UZ',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -35,7 +37,7 @@ function Invitation({room}) {
     <strong className="invite-code">{formatCode(room.code)}</strong>
     <input aria-label="Taklif havolasi" readOnly value={link} ref={field} onFocus={e=>e.target.select()}/>
     <button className="r-primary" onClick={copy}>{copied?<Check size={18}/>:<Copy size={18}/>} {copied||'Havolani nusxalash'}</button>
-    <p>Kodni faqat suhbatdoshingizga bering. Kirgan odam oxirgi 50 ta xabarni ko‘radi. Tarjima uchun nutq va o‘qiladigan matn ElevenLabs xizmatiga yuboriladi.</p>
+    <p>Kodni faqat suhbatdoshingizga bering. Kirgan odam oxirgi 50 ta xabarni ko‘radi. {transcriptionNotice} Ovozli rejimdagilar bir-birini eshitadi. O‘qiladigan matn ElevenLabs xizmatiga yuboriladi.</p>
   </div>;
 }
 
@@ -148,14 +150,14 @@ function VoiceStage({call,room}) {
     remote?remote.name+' gapiryapti':talking?'Siz gapiryapsiz':mic==='pending'?'Mikrofonga ruxsat bering':
     mic==='on'?'Mikrofon yoniq':'Mikrofon o‘chiq';
   const subtitle=playback?playback.text:remote?'Jonli ovoz':talking?'Gapingiz tugagach, matn chatga chiqadi.':
-    mic==='on'?status:mic==='pending'?'Brauzer so‘rovini tasdiqlang.':'Gapirish uchun mikrofonni yoqing.';
+    mic==='finishing'?'Oxirgi gap matnga aylantirilmoqda…':mic==='on'?status:mic==='pending'?'Brauzer so‘rovini tasdiqlang.':'Gapirish uchun mikrofonni yoqing.';
   const owner=playback?.author||remote||room.self;
   return <section ref={call.preview} className={'room-stage voice-stage'+(playback?' ai-active':'')+(speaking||remote?' sound-active':'')} aria-label="Ovozli suhbat">
     <div className="room-source">{playback?<Sparkles size={17}/>:<AudioLines size={17}/>}
       <span>{playback?'AI ovozi':remote||mic==='on'?'Jonli ovoz':'Ovoz bilan'} · {owner.name}{owner.id===room.self.id?' (siz)':''}</span>
     </div>
-    <button type="button" className="voice-visual" aria-label={mic==='off'?'Gapirishni boshlash':'Tinglashni to‘xtatish'}
-      disabled={call.connection!=='online'&&mic==='off'} onClick={call.toggleMic} aria-pressed={mic==='on'}>
+    <button type="button" className="voice-visual" aria-label={mic==='off'||mic==='finishing'?'Gapirishni boshlash':'Tinglashni to‘xtatish'}
+      disabled={mic==='finishing'||call.connection!=='online'&&mic==='off'} onClick={call.toggleMic} aria-pressed={mic==='on'}>
       <img className="microphone-picture" src="/assets/room-microphone.png" alt=""/>
     </button>
     <div className="voice-caption" role="status"><h2>{title}</h2><p>{subtitle}</p></div>
@@ -178,7 +180,7 @@ export default function LiveRoom({room,onLeave,onSettings,onExpired,settings,Mar
   const close=useCallback(()=>setDialog(''),[]);
   const invite=()=>setDialog('invite');
   const call=useRoom(room,onLeave,onExpired);
-  const online=call.connection==='online', enabled=voice?call.mic!=='off':call.camera;
+  const online=call.connection==='online', enabled=voice?call.mic==='on'||call.mic==='pending':call.camera;
   const Icon=voice?(enabled?Mic:MicOff):(enabled?Video:VideoOff);
   const device=voice?'Mikrofonni':'Kamerani';
   const label=call.mic==='pending'?'Bekor qilish':cameraIssue?'Kamerani qayta yoqish':device+(enabled?' o‘chirish':' yoqish');
@@ -188,6 +190,7 @@ export default function LiveRoom({room,onLeave,onSettings,onExpired,settings,Mar
   const warning=!online?'Xonaga ulanmoqda…':call.error||(call.peerProblem?'Jonli ovoz uzildi. Chatdan foydalanishingiz mumkin.':'');
   function toggleCamera() {
     if(!online&&!call.camera)return;
+    if(!call.camera)prepareSpeech();
     setCameraIssue('');
     call.setCamera(!call.camera);
   }
@@ -210,7 +213,7 @@ export default function LiveRoom({room,onLeave,onSettings,onExpired,settings,Mar
       {voice?<VoiceStage call={call} room={room}/>:<SignStage call={call}/>}
       {!voice&&<UzbekSignCamera compact live={call.camera} voiceStatus={voiceStatus} onToggle={toggleCamera} disabled={!online}
         onSample={call.signBusy&&!call.signed?.example?undefined:call.sample}
-        cameraIssue={online?cameraIssue:''} onCameraError={cameraFailed} onPhrase={text=>call.publish('sign',text)}/>}
+        cameraIssue={online?cameraIssue:''} onCameraError={cameraFailed} onPhrase={(text,_voice,_queue,timing)=>call.publish('sign',text,undefined,timing)}/>}
       <div className="room-dock">
         {(call.blocked||warning)&&<div className="room-warning" role="status"><Info size={16}/>
           {online&&call.blocked?<button onClick={call.resume}>Ovozni eshitish uchun bosing</button>:<>
@@ -220,7 +223,7 @@ export default function LiveRoom({room,onLeave,onSettings,onExpired,settings,Mar
         </div>}
         <div className="room-buttons">
           <button type="button" className={'device-button'+(enabled?' device-on':'')} aria-pressed={enabled}
-            onClick={voice?call.toggleMic:toggleCamera} disabled={!online&&!enabled}><Icon size={19}/> {label}</button>
+            onClick={voice?call.toggleMic:toggleCamera} disabled={call.mic==='finishing'||!online&&!enabled}><Icon size={19}/> {label}</button>
           {(voice||localVoice||call.playback||call.muted)&&<button className="output-button" aria-label={call.muted?'Ovozni yoqish':'Ovozni o‘chirish'} title={call.muted?'Ovozni yoqish':'Ovozni o‘chirish'}
             aria-pressed={call.muted} onClick={call.toggleOutput}>{call.muted?<VolumeX size={19}/>:<Volume2 size={19}/>}</button>}
           <button className="leave-button" onClick={()=>onLeave()}><PhoneOff size={18}/> Chiqish</button>

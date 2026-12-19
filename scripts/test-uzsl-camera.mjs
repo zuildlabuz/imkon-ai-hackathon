@@ -67,7 +67,7 @@ const mock=`export async function createUzslEngine(callback,signal,live){
   window.__engines++;
   return {
     async track(frame,reduced,slow){window.__slow=slow;callback(window.__frame)},
-    async predict(){window.__predictions++;return window.__predict ? window.__predict() : window.__prediction},
+    async predict(s,b,times){window.__predictions++;return window.__predict ? window.__predict(s,b,times) : window.__prediction},
     async close(){window.__closed++}
   };
 }`;
@@ -178,6 +178,23 @@ w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wa
 assert.equal(w.document.querySelector('.uzsl-candidate'),null);assert.deepEqual(errors,[]);
 w.__show(true);await wait();await wait();
 w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
+assert.equal(w.document.querySelector('[role=switch]').getAttribute('aria-checked'),'false');
+await gesture();
+assert.equal(w.__events.length,2,'a new conversation starts with manual review even for a strong score');
+await clickText('Qayta ko‘rsatish');
+w.__prediction={label:'bir',text:'bir',reviewOnly:true,choices:['bir','ikki','uch']};
+await gesture();
+assert.equal(w.document.querySelectorAll('.sign-choices button').length,3);
+await clickText('ikki');
+assert.equal(w.__events.length,2,'choosing an option must not publish it');
+await clickText('Gapga qo‘shish');
+const input=w.document.querySelector('#sign-phrase');
+assert.equal(input.value,'ikki');
+assert.ok(w.document.querySelector('[role=switch]').disabled);
+Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(input,'');
+input.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();
+await clickText('Avtomatik ovoz');
+w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
 await frames(31);await frames(14,false);
 assert.equal(w.__events.length,3,'a corroborated gesture goes to speech once');
 assert.deepEqual(JSON.parse(JSON.stringify(w.__events[2])),{text:'kitob',voice:true,queue:true});
@@ -206,11 +223,16 @@ assert.deepEqual(lastEvent(),{text:'ochish kitob',voice:true,queue:true});
 assert.equal(w.document.querySelector('#sign-phrase').value,'');
 
 let count=0;
-w.__predict=()=>{if(++count===2)throw Error('verification interrupted');return w.__prediction;};
+let primaryStart;
+w.__predict=(s,b,times)=>{
+  primaryStart??=times[0];
+  if(times[0]!==primaryStart){count++;throw Error('verification interrupted');}
+  return w.__prediction;
+};
 await gesture();
-assert.equal(count,2);
+assert.ok(count>=1,'centre verification was attempted');
 assert.equal(w.__events.length,4,'failed verification never publishes automatically');
-assert.equal(w.document.querySelector('.camera-error'),null);
+assert.ok(!w.document.querySelector('.camera-error'));
 await clickText('Ovoz navbatiga qo‘shish');
 assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
 assert.equal(w.__events.length,5);
@@ -218,11 +240,15 @@ assert.equal(w.__events.length,5);
 // If the tab goes into the background during verification, switch to review.
 let resolveCheck;
 count=0;
-w.__predict=()=>++count===1?w.__prediction:new Promise(resolve=>{resolveCheck=resolve;});
+primaryStart=undefined;
+w.__predict=(s,b,times)=>{
+  primaryStart??=times[0];
+  return times[0]===primaryStart?w.__prediction:new Promise(resolve=>{resolveCheck=resolve;});
+};
 await gesture();
 await setHidden(true);resolveCheck(w.__prediction);await wait();await setHidden(false);
 assert.equal(w.__events.length,5);
-await clickText('Qayta ko‘rsatish');
+assert.ok(!w.document.querySelector('.uzsl-candidate'),'obsolete predictions never become a new review');
 w.__predict=null;
 w.__show(true,{compact:true,onSample});await wait();
 w.__prediction=null;await gesture();
@@ -271,23 +297,21 @@ for(const compact of [true,false]) {
   assert.ok(candidate(),'review remains available while deciding');
   w.__prediction={label:'kitob',text:'kitob',score:.99,agreed:true};
   await gesture();
-  assert.equal(candidate(),null,'new sign supersedes the unconfirmed guess');
-  assert.equal(w.__events.length,before,'wait briefly for the next sign');
-  await frames(7,false);
+  assert.ok(!candidate(),'new sign supersedes the unconfirmed guess');
+  assert.equal(w.__events.length,before+1,'confirmed words do not wait for another wall timer');
   assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
-  assert.equal(w.__events.length,before+1,'only the new verified sign speaks automatically');
+  await frames(7,false);
+  assert.equal(w.__events.length,before+1,'a held sign is delivered only once');
   await gesture();
   w.__prediction={label:'ochish',text:'ochish',score:.99,agreed:true};
   await gesture();
-  assert.equal(w.__events.length,before+1,'brief release within a sentence does not speak individual words');
-  assert.match(w.document.querySelector(compact?'.self-feedback':'.camera-model-status').textContent,/kitob ochish/);
+  assert.equal(w.__events.length,before+3,'a new movement may intentionally repeat a word');
+  assert.deepEqual(Array.from(w.__events.slice(-3),e=>e.text),['kitob','kitob','ochish']);
   await frames(8,false);
-  assert.deepEqual(lastEvent(),{text:'kitob ochish',voice:true,queue:true});
-  assert.equal(w.__events.length,before+2);
   await gesture();await setHidden(true);await setHidden(false);await frames(20,false);
-  assert.equal(w.__events.length,before+2,'no stale sentence after tab switch');
+  assert.equal(w.__events.length,before+4,'no stale output after tab switch');
   await gesture();w.__prediction=null;await gesture();await frames(20,false);
-  assert.equal(w.__events.length,before+2,'unrecognized movement interrupts an incomplete sentence');
+  assert.equal(w.__events.length,before+5,'an unknown sign cannot revoke a confirmed word');
 }
 const cameraActivity=[],beforeManual=w.__events.length;
 w.__show(false,{autoVoice:true,onCameraActiveChange:active=>cameraActivity.push(active)});
@@ -302,4 +326,34 @@ assert.deepEqual(lastEvent(),{text:'kitob',voice:true,queue:true});
 w.document.querySelector('[aria-label="Kamerani o‘chirish"]').click();await wait();await wait();
 assert.equal(cameraActivity.at(-1),false,'turning off the camera releases the idle avatar');
 assert.equal(w.__closed,w.__engines);assert.equal(callbacks.size,0);assert.deepEqual(errors,[]);
+// Session examples have two deliberately separated captures. Neither
+// training, a custom match, nor selecting it should publish to the room.
+w.__show(true,{compact:true});await wait();await wait();
+w.__frame.poseLandmarks=Array.from({length:33},(_,i)=>({x:i===11?.3:.7,y:.4,z:0,visibility:.98}));
+const entering=w.__events.length;
+await clickText('Ishora qo‘shish');
+const word=w.document.querySelector('.sign-learn input');
+Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(word,'Bulut');
+word.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();
+async function example() {
+  // Deterministic hand path with camera time still increasing.
+  for(let i=0;i<14;i++) {
+    w.__frame.leftHandLandmarks=Array.from({length:21},(_,j)=>({x:.4+i*.014+j*.002,y:.6,z:0}));
+    await frames(1,'hold');
+  }
+  await frames(7,false);
+}
+await clickText('Birinchi namunani olish');await example();
+await clickText('Ikkinchi namunani olish');await example();
+assert.match(w.document.querySelector('.sign-learn').textContent,/qo‘shildi/);
+await clickText('Davom etish');await example();
+assert.match(w.document.querySelector('.self-confirm').textContent,/Bulut/);
+assert.equal(w.__events.length,entering);
+w.document.querySelector('[aria-label="Gapga qo‘shish"]').click();await wait();
+assert.equal(w.document.querySelector('.room-phrase input').value,'Bulut');
+await clickText('Gapni yuborish');
+assert.deepEqual(lastEvent(),{text:'Bulut',voice:true,queue:true});
+w.__show(false,{compact:true});await wait();
+w.__show(true,{compact:true});await wait();await wait();
+assert.doesNotMatch(w.document.querySelector('.sign-options').textContent,/\(1\)/,'camera-off clears personal examples');
 w.__root.unmount();dom.window.close();console.log('PASS: Uzbek camera, speech queue, manual review, safe automatic speech, interrupted verification, compact room and cleanup.');

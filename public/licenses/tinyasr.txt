@@ -1,0 +1,14 @@
+TinyASR – Uzbek on-device speech recognition
+Source and model files
+https://github.com/dkaraush/tinyasr/tree/fcb04d3b46fde69a6f73461a75567f94d613f0f9
+
+GNU GPL version 3 or later. See /tinyasr/fcb04d3b46fd/LICENSE.txt.
+The WebAssembly binaries are unmodified. The Uzbek model was trained
+in collaboration with kotib.ai. The downloaded weights are decompressed
+and split into two parts for static delivery. The parts are concatenated
+at runtime. TinyASR credits YODAS v3 (ESPnet, CC BY 3.0).
+https://huggingface.co/datasets/espnet/yodas3
+
+Silero VAD by the Silero Team is distributed under the MIT license.
+https://github.com/snakers4/silero-vad
+See /licenses/silero-vad.txt.

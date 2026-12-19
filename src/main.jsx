@@ -1,3 +1,6 @@
+import {speechParts} from './speech-text.js';
+import {localAsr,transcriptionNotice} from './tinyasr.js';
+import {speechTrace} from './speech-diagnostics.js';
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Eye,EyeOff,UserRound,LockKeyhole,LogIn,AlertCircle,Camera,Square,Sparkles,Star,Smile,Cloud,AudioLines,MessageCircle,Mic,MicOff,Video,VideoOff,Volume2,VolumeX,Play,Pause,Check,ChevronLeft,ChevronRight,ChevronDown,Plus,Minus,X,Menu,Settings2,ShieldCheck,Keyboard,Hand,Globe,Heart,Send,Copy,LogOut,Maximize,Headphones,Subtitles,Monitor,CheckCheck,Link2,LoaderCircle,ExternalLink,Accessibility,Download} from 'lucide-react';
@@ -11,6 +14,7 @@ import './playful.css';
 import './conversation.css';
 import Scene from './Scene';
 import MeetingHub,{requestedRoom} from './MeetingHub';
+const SpeechCheck=React.lazy(()=>import('./SpeechCheck.jsx'));
 const cn=(...v)=>v.filter(Boolean).join(' ');
 function Mark({small=false}){return <span className={cn('brand',small&&'small')}><span className="brand-icon"><img src="/brand/imkon-logo.webp" alt="Imkon AI logotipi" width="48" height="48"/></span><span>imkon<span className="brand-ai">ai</span><span className="brand-period">.</span></span></span>}
 function Wave({active=false}){return <div className={cn('wave',active&&'active')} aria-hidden="true">{Array.from({length:29},(_,i)=><i key={i} style={{'--h':`${12+Math.sin(i*1.1)**2*32}px`,'--d':`${i*.047}s`}}/>)}</div>}
@@ -36,6 +40,9 @@ function App(){
  const expired=()=>{history.replaceState({},'',location.pathname);stopSpeech();setUser(null);setView('landing');setModal('login');toast('Sessiya tugadi. Hisobingizga qayta kiring.');};
  const joinInvite=()=>{setModal(null);history.replaceState({},'',location.pathname+'?room=');setView('workspace');setNav(false);window.scrollTo(0,0);};
  const goHome=()=>{setView('landing');history.replaceState({},'',location.pathname);window.scrollTo(0,0);};
+ if(user && localAsr && speechTrace && new URLSearchParams(location.search).get('speechCheck')==='1'){
+   return <React.Suspense fallback={<p>Sinov tayyorlanmoqda…</p>}><SpeechCheck/></React.Suspense>;
+ }
  const current=slides[slide];
  return <>
  <a className="skip-link" href="#main">Asosiy mazmunga o‘tish</a>
@@ -55,14 +62,14 @@ function App(){
  <section className="life-section container section" id="hayotda"><div className="section-heading"><div><div className="eyebrow teal">HAQIQIY HAYOTGA YAQIN</div><h2>Kichik qulaylik.<br/>Katta mustaqillik.</h2></div><div className="carousel-controls"><button className="circle-button" aria-label="Oldingi ssenariy" onClick={()=>setSlide((slide+2)%3)}><ChevronLeft size={20}/></button><button className="circle-button" aria-label="Keyingi ssenariy" onClick={()=>setSlide((slide+1)%3)}><ChevronRight size={20}/></button></div></div><div className="scenario-tabs" role="tablist" aria-label="Hayotiy ssenariylar">{slides.map((s,i)=><button key={i} role="tab" id={`scenario-tab-${i}`} aria-controls="scenario-panel" aria-selected={slide===i} tabIndex={slide===i?0:-1} onKeyDown={e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const next=(slide+(e.key==='ArrowRight'?1:2))%3;setSlide(next);document.getElementById(`scenario-tab-${next}`).focus();}}} className={cn(slide===i&&'selected')} onClick={()=>setSlide(i)}>{s.label}</button>)}</div><div className="scenario" role="tabpanel" id="scenario-panel" aria-labelledby={`scenario-tab-${slide}`}><div className="scenario-image">{current.image?<><img src="/assets/muloqot-editorial.webp" alt="Davlat xizmatlari markazida xodim va tashrifchining muloqotini tasvirlovchi illustrativ sahna" loading="lazy"/><span className="photo-label">AI yordamida yaratilgan illustratsiya</span></>:<div className={cn('scenario-illustration',slide===2&&'work-illustration')}><div className="illustration-orbit"/><current.icon size={92} strokeWidth={1}/><span className="illustration-bubble">{slide===1?'Salom, yaxshimisiz?':'Fikringiz biz uchun muhim.'}</span><span className="illustration-bubble second">{slide===1?'Yaxshi, rahmat!':'Birga uddalaymiz.'}</span></div>}<span className="scenario-image-tag"><current.icon size={16}/>{current.label}</span></div><div className="scenario-copy" key={slide}><span className="eyebrow teal">{current.tag}</span><h3>{current.title.split('\n').map((v,i)=><React.Fragment key={i}>{v}{i===0&&<br/>}</React.Fragment>)}</h3><p>{current.text}</p><button className="text-button" onClick={openAccount}>Muloqotni sinab ko‘rish <Plus size={18}/></button><div className="carousel-dots">{slides.map((_,i)=><button key={i} className={cn(slide===i&&'active')} aria-label={`${i+1}-ssenariy`} aria-current={slide===i?'true':undefined} onClick={()=>setSlide(i)}/>)}</div></div></div></section>
  <section className="film-section container"><button className="film-cover" onClick={()=>setModal('video')} aria-label="Imkon AI tanishtiruv videosini ko‘rish"><div className="film-grid"/><span className="film-word">Salom,<br/><span>yangi imkon!</span></span><img className="film-mascot" src="/assets/guide-boy.webp" alt="" loading="lazy"/><div className="film-ring"/><div className="film-overlay"><span className="film-play"><Play size={26} fill="currentColor"/></span><div><span>24 SONIYADA TANISHING</span><h3>Muloqotning yangi imkoniyati.</h3></div><span className="film-subtitles"><Subtitles size={18}/> Subtitrli</span></div></button></section>
  <section className="team-section container section" id="jamoa"><div className="section-heading"><div><div className="eyebrow teal">G‘OYADAN — IMKONIYATGA</div><h2>Texnologiya ortida<br/>insonlar bor.</h2></div><p>Biz — Namangan davlat texnika<br/>universitetining Zuild Team jamoasi.<br/>Maqsadimiz: muloqotdagi to‘siqlarni kamaytirish.</p></div><div className="team-grid">{[{name:'Zayniddin Mamadaliyev',role:'Loyiha va frontend',img:'zayniddin'},{name:'Hojiakbar Inomov',role:'Integratsiya va ma’lumotlar tahlili',img:'hojiakbar'},{name:'Asadbek Azimov',role:'Backend va Android',img:'asadbek'}].map(m=><article className="team-card" key={m.img}><div className="team-photo"><img loading="lazy" src={`/assets/${m.img}.webp`} alt={m.name}/><span className="team-photo-tag">ZUILD TEAM</span></div><h3>{m.name}</h3><p>{m.role}</p></article>)}</div><p className="team-note">Portretlar AI yordamida bir xil uslubga moslashtirilgan.</p></section>
- <section className="faq-section container"><div><div className="eyebrow teal">BILISH FOYDALI</div><h2>Savollaringizga<br/>ochiq javoblar.</h2></div><div className="faq-list">{[{q:'Imkon AI kimlar uchun?',a:'Eshitishida yoki nutqida cheklovi bo‘lgan insonlar va ularning suhbatdoshlari uchun. Dastlabki ssenariy Namangandagi davlat xizmatlari markazida o‘zbekcha qisqa matnni o‘qiy oladigan 18 yoshdan katta tashrifchilarga qaratilgan.'},{q:'Imo-ishorani avtomatik tarjima qiladimi?',a:'Kamera lug‘atdagi ishoralarni bittadan tahlil qiladi. Jonli rejimda qo‘shimcha tekshiruvdan o‘tgan so‘z ovozda aytiladi. Qolgan takliflarni tasdiqlashingiz yoki tahrirlashingiz mumkin. Erkin imo-ishora nutqini tanish hozircha cheklangan.'},{q:'Hisobga kirgach nimalar ishlaydi?',a:'Ishorani ovozga aylantirish, og‘zaki javobni yozuvda va ishorada ko‘rish, tayyor iboralar va videofayl tahlili mavjud. Har bir suhbat xabarini ovozda yoki ishorada qayta ijro etish mumkin.'},{q:'Shaxsiy ma’lumotlar qanday saqlanadi?',a:'Akkaunt sessiyasi server tekshiradigan maxfiy cookie orqali saqlanadi. Xabarlar sahifa xotirasida qoladi. Kamera kadrlari qo‘lni tanish uchun qurilmangizda qayta ishlanadi. Mikrofon yozuvi va ovozga aylantiriladigan matn ElevenLabs xizmatiga yuboriladi.'}].map(x=><details key={x.q}><summary>{x.q}<Plus className="faq-plus" size={19}/><Minus className="faq-minus" size={19}/></summary><p>{x.a}</p></details>)}</div></section>
+ <section className="faq-section container"><div><div className="eyebrow teal">BILISH FOYDALI</div><h2>Savollaringizga<br/>ochiq javoblar.</h2></div><div className="faq-list">{[{q:'Imkon AI kimlar uchun?',a:'Eshitishida yoki nutqida cheklovi bo‘lgan insonlar va ularning suhbatdoshlari uchun. Dastlabki ssenariy Namangandagi davlat xizmatlari markazida o‘zbekcha qisqa matnni o‘qiy oladigan 18 yoshdan katta tashrifchilarga qaratilgan.'},{q:'Imo-ishorani avtomatik tarjima qiladimi?',a:'Kamera lug‘atdagi ishoralarni bittadan tahlil qiladi. Jonli rejimda qo‘shimcha tekshiruvdan o‘tgan so‘z ovozda aytiladi. Qolgan takliflarni tasdiqlashingiz yoki tahrirlashingiz mumkin. Erkin imo-ishora nutqini tanish hozircha cheklangan.'},{q:'Hisobga kirgach nimalar ishlaydi?',a:'Ishorani ovozga aylantirish, og‘zaki javobni yozuvda va ishorada ko‘rish, tayyor iboralar va videofayl tahlili mavjud. Har bir suhbat xabarini ovozda yoki ishorada qayta ijro etish mumkin.'},{q:'Shaxsiy ma’lumotlar qanday saqlanadi?',a:'Akkaunt sessiyasi server tekshiradigan maxfiy cookie orqali saqlanadi. Xabarlar sahifa xotirasida qoladi. Kamera kadrlari qo‘lni tanish uchun qurilmangizda qayta ishlanadi. '+transcriptionNotice+' Ovoz chiqarish uchun matn ElevenLabs xizmatiga yuboriladi.'}].map(x=><details key={x.q}><summary>{x.q}<Plus className="faq-plus" size={19}/><Minus className="faq-minus" size={19}/></summary><p>{x.a}</p></details>)}</div></section>
  <section className="cta-section container"><div className="cta-glow"/><img className="cta-mascots" src="/assets/imkon-friends.webp" alt="" loading="lazy"/><span className="eyebrow">HAR BIR OVOZ. HAR BIR FIKR. HAR BIR INSON.</span><h2>Gaplashish uchun<br/><span>bir sababning o‘zi yetarli.</span></h2><button className="button lime" onClick={openAccount}>Birinchi suhbatni boshlash <MessageCircle size={19}/></button><span className="cta-note">Qulay muloqot shu yerdan boshlanadi.</span></section>
  <footer className="footer container"><div><Mark/><p>Muloqotda teng imkoniyatlar.</p></div><div className="footer-links"><a href="https://github.com/zuildlabuz/imkon-ai-hackathon" target="_blank" rel="noreferrer">GitHub <ExternalLink size={13}/></a><button onClick={()=>setModal('privacy')}>Maxfiylik</button><button onClick={()=>setModal('settings')}><Accessibility size={16}/> Qulaylik sozlamalari</button></div><div className="footer-bottom"><span>© {new Date().getFullYear()} Imkon AI · Zuild Team</span><span>Namangan, O‘zbekiston <span className="uz-flag"/></span></div></footer>
  </>}
  {modal==='login'&&<Modal onClose={()=>setModal(null)} label="Hisobga kirish"><LoginForm onSuccess={signedIn} onJoin={joinInvite}/></Modal>}
  {modal==='video'&&<Modal onClose={()=>setModal(null)} label="Imkon AI tanishtiruv videosi" wide><div className="video-modal"><span className="eyebrow teal">IMKON AI BILAN TANISHING</span><h2>Bir-birimizni tushunaylik.</h2><video controls autoPlay playsInline preload="metadata" poster="/assets/video-poster.webp"><source src="/assets/imkon-intro.mp4" type="video/mp4"/><track default kind="captions" src="/assets/imkon-intro.vtt" srcLang="uz" label="O‘zbekcha"/>Brauzeringiz videoni qo‘llab-quvvatlamaydi.</video><p>Ovozsiz, matnli tanishtiruv. Amaldagi pilotning ekran yozuvi emas.</p><button className="button dark" onClick={openAccount}>O‘zim sinab ko‘raman <MessageCircle size={18}/></button></div></Modal>}
  {modal==='settings'&&<Modal onClose={()=>setModal(null)} label="Qulaylik sozlamalari"><div className="settings-content"><span className="modal-icon"><Accessibility size={28}/></span><h2>Sizga qulay bo‘lsin.</h2><p>Muloqot ko‘rinishini o‘zingizga moslang.</p><label className="setting-row"><span><strong>Suhbat matni</strong><small>{settings.fontSize}px</small></span><select value={settings.fontSize} onChange={e=>setSettings({...settings,fontSize:Number(e.target.value)})}><option value={18}>Oddiy</option><option value={22}>Katta</option><option value={26}>Juda katta</option></select></label>{[{key:'contrast',title:'Yuqori kontrast',desc:'Matn va chegaralarni yaqqolroq ko‘rsatish'},{key:'reduceMotion',title:'Kamroq animatsiya',desc:'Harakatlanuvchi bezaklarni to‘xtatish'},{key:'autoSpeak',title:'Javoblarni ovozda o‘qish',desc:'Yangi matnni Davronbek ovozida tinglash'}].map(s=><label className="setting-row" key={s.key}><span><strong>{s.title}</strong><small>{s.desc}</small></span><input type="checkbox" checked={settings[s.key]} onChange={e=>setSettings({...settings,[s.key]:e.target.checked})}/></label>)}<button className="button dark full" onClick={async()=>{setModal(null);toast('Sozlamalar shu qurilmada saqlandi.');}}>Saqlash <Check size={18}/></button></div></Modal>}
- {modal==='privacy'&&<Modal onClose={()=>setModal(null)} label="Maxfiylik ma’lumotlari"><div className="privacy-content"><ShieldCheck size={32}/><h2>Muloqotingiz — sizniki.</h2><p>Hisobga kirish serverda tekshiriladi. Sessiya HttpOnly maxfiy cookie orqali saqlanadi; API kaliti brauzerga berilmaydi.</p><p>Kamerani yoki jonli suhbatni yoqsangiz, brauzer kamera ruxsatini so‘raydi. Qo‘l holatlarini tanish qurilmangizda ishlaydi: kamera kadrlari ElevenLabs’ga yuborilmaydi.</p><p>Mikrofon yozuvi nutqni matnga aylantirish uchun, yozgan yoki tanlangan matningiz esa ovoz yaratish uchun ElevenLabs xizmatiga yuboriladi. Ovoz yaratish API kreditini sarflaydi.</p><p>Bir qurilmali suhbat xabarlari sahifa xotirasida qoladi. Umumiy xonada oxirgi 50 ta xabar server xotirasida vaqtincha saqlanadi va xonaga kirganlarga ko‘rinadi. Ovoz rejimida mikrofon yoqilsa, ovoz boshqa ovozli qatnashchilarga ham uzatiladi. Qulaylik sozlamalari shu brauzerda saqlanadi.</p><button className="button dark full" onClick={()=>setModal(null)}>Tushunarli <Check size={18}/></button></div></Modal>}
+ {modal==='privacy'&&<Modal onClose={()=>setModal(null)} label="Maxfiylik ma’lumotlari"><div className="privacy-content"><ShieldCheck size={32}/><h2>Muloqotingiz — sizniki.</h2><p>Hisobga kirish serverda tekshiriladi. Sessiya HttpOnly maxfiy cookie orqali saqlanadi; API kaliti brauzerga berilmaydi.</p><p>Kamerani yoki jonli suhbatni yoqsangiz, brauzer kamera ruxsatini so‘raydi. Qo‘l holatlarini tanish qurilmangizda ishlaydi: kamera kadrlari ElevenLabs’ga yuborilmaydi.</p><p>{transcriptionNotice} Ovoz chiqarish uchun o‘qiladigan matn ElevenLabs xizmatiga yuboriladi. Ovoz yaratish API kreditini sarflaydi.</p><p>Bir qurilmali suhbat xabarlari sahifa xotirasida qoladi. Umumiy xonada oxirgi 50 ta xabar server xotirasida vaqtincha saqlanadi va xonaga kirganlarga ko‘rinadi. Ovoz rejimida mikrofon yoqilsa, ovoz boshqa ovozli qatnashchilarga ham uzatiladi. Qulaylik sozlamalari shu brauzerda saqlanadi.</p><button className="button dark full" onClick={()=>setModal(null)}>Tushunarli <Check size={18}/></button></div></Modal>}
  {modal==='pilot'&&<Modal onClose={()=>setModal(null)} label="Amaldagi pilot"><div className="privacy-content"><Video size={32}/><h2>Amaldagi pilot.</h2><p>To‘liq audio/video xona jamoaning alohida pilotida joylashgan. U yangi sahifada ochiladi.</p><p>Ushbu interfeysdagi kamera ko‘rinishi faqat o‘z qurilmangizda ishlaydi. Masofaviy videoaloqani pilotda sinashingiz mumkin.</p><a className="button dark full" href="https://imkon.terantrade.uz" target="_blank" rel="noreferrer">Pilotni ochish <ExternalLink size={18}/></a></div></Modal>}
  {view!=='workspace'&&<button className="accessibility-button" aria-label="Qulaylik sozlamalarini ochish" onClick={()=>setModal('settings')}><Accessibility size={23}/></button>}
  {notice&&<div className="toast" role="status"><span>{notice}</span><button onClick={()=>setNotice('')} aria-label="Xabarni yopish"><X size={17}/></button></div>}
@@ -98,8 +105,9 @@ function ConversationMessage({message, speakingId, onSigns, onVoice}) {
 function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
  const [messages,setMessages]=useState([]),[input,setInput]=useState(''),[recording,setRecording]=useState(false),[transcribing,setTranscribing]=useState(false),[draft,setDraft]=useState(null),[speakingId,setSpeakingId]=useState(null),[micPending,setMicPending]=useState(false);
  const end=useRef(), mounted=useRef(true), speechBusy=useRef(false), audioPlaying=useRef(false);
- const manualMic=useRef(null), liveMic=useRef(null), stopRecording=useRef(null), holdForTurn=useRef(null);
+ const manualMic=useRef(null), liveMic=useRef(null), stopRecording=useRef(null), capture=useRef(null);
  const [micError,setMicError]=useState(''), [voiceStatus,setVoiceStatus]=useState('');
+ const [finishingMic,setFinishingMic]=useState(false);
  const [voiceError,setVoiceError]=useState('');
  const [voiceBlocked,setVoiceBlocked]=useState(false);
  const [live,setLive]=useState(false),[liveStatus,setLiveStatus]=useState(''),[cameraMode,setCameraMode]=useState('camera'),[utterance,setUtterance]=useState(null);
@@ -123,9 +131,10 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
  }
  function stopLive() {
    stopSpeech();
-   holdForTurn.current=null;
+   capture.current=null;
    liveMic.current?.abort();
    liveMic.current=null;
+   setFinishingMic(false);
    setMicError('');
    setVoiceStatus('');setVoiceError('');
    setLive(false);setPendingSigns(0);voiceQueue.current=[];signsQueue.current=[];activeSigns.current=null;setUtterance(null);
@@ -136,25 +145,33 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
    return ()=>{
      mounted.current=false;
      releaseSpeech();
-     holdForTurn.current=null;
+     capture.current=null;
      liveMic.current?.abort();
      manualMic.current?.abort();
    };
  },[]);
  useEffect(()=>{const list=end.current?.parentElement;if(list)list.scrollTop=list.scrollHeight;},[messages,draft]);
- const playVoice = async (text, id, queue = false) => {
-   if (speechBusy.current) { if(queue)voiceQueue.current.push({text,id});else toast('Avvalgi xabar o‘qilmoqda.'); return; }
+ const playVoice = async (text, id, queue = false, timing) => {
+   if (speechBusy.current) {
+     if(!queue)toast('Avvalgi xabar o‘qilmoqda.');
+     else if(voiceQueue.current.length>=24) {
+       timing?.({state:'OVERFLOW'});
+       toast('Ovoz navbati to‘ldi. Xabar chatda saqlandi.');
+     } else voiceQueue.current.push({text,id,timing});
+     return;
+   }
    if (text.length > 1000) { toast('Bitta ovozli matn 1000 belgidan oshmasin.'); return; }
    speechBusy.current = true;
    setSpeakingId(id);
    setVoiceError('');
    setVoiceStatus('Ovoz tayyorlanmoqda…');
    try {
+     timing?.({state:'REQUESTING'});
      await speak(text,()=>{
        audioPlaying.current = true;
-       if(mounted.current) setVoiceStatus('Ovozda aytilmoqda…');
+       if(mounted.current) setVoiceStatus(text.length<=50?'Aytilmoqda · '+text:'Ovozda aytilmoqda…');
      },undefined,setHeld=>{
-       const unsubscribe=holdForTurn.current?.(setHeld);
+       const unsubscribe=capture.current?.holdForTurn(setHeld);
        if(unsubscribe)setVoiceStatus('Suhbatdoshingiz gapini tugatishini kutyapman…');
        return unsubscribe;
      },blocked=>{
@@ -162,7 +179,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
          setVoiceBlocked(blocked);
          if(blocked)setVoiceStatus('Ovozni eshitish uchun ruxsat bering.');
        }
-     });
+     },timing);
    } catch (e) {
      if (mounted.current && e.name !== 'AbortError') {
        if (e.status===401) onExpired();
@@ -175,22 +192,22 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
        setSpeakingId(null);
        setVoiceStatus('');
        const next=voiceQueue.current.shift();
-       if(next) playVoice(next.text,next.id,true);
+       if(next) playVoice(next.text,next.id,true,next.timing);
      }
    }
  };
- const addMessage = (text = input, source = 'Matn', readAloud = settings.autoSpeak, queue = false) => {
+ const addMessage = (text = input, source = 'Matn', readAloud = settings.autoSpeak, queue = false, timing) => {
    const body = text.trim();
    if (!body) return;
    if (body.length > 2000) { toast('Xabar 2000 belgidan oshmasin.'); return; }
    const id = crypto.randomUUID();
    setMessages(history => [...history, {id, text:body, source, time:new Date().toLocaleTimeString('uz',{hour:'2-digit',minute:'2-digit'})}]);
    if (text === input && source === 'Matn') setInput('');
-   if (readAloud) playVoice(body, id, queue);
+   if (readAloud) playVoice(body, id, queue,timing);
  };
- const signMessage=(text,voice,queue=false)=>addMessage(text,'Imo-ishora',voice,queue);
+ const signMessage=(text,voice,queue=false,timing)=>addMessage(text,'Imo-ishora',voice,queue,timing);
  function startLiveMicrophone() {
-   holdForTurn.current=null;
+   capture.current=null;
    liveMic.current?.abort();
    const controller=new AbortController();
    liveMic.current=controller;
@@ -198,9 +215,10 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
    setLiveStatus('Mikrofon ochilmoqda…');
    function failed(e) {
      if(controller.signal.aborted) return;
-     holdForTurn.current=null;
+     capture.current=null;
      controller.abort();
      liveMic.current=null;
+     setFinishingMic(false);
      if(e.status===401) { onExpired(); return; }
      setLiveStatus('Mikrofon to‘xtadi.');
      setMicError(e.message || 'Mikrofonni qayta yoqing.');
@@ -210,23 +228,42 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
      signal:controller.signal,
      speakerBusy:()=>audioPlaying.current,
      onStatus:setLiveStatus,
-     onText:text=>{addMessage(text,'Ovoz',false);showSigns(text,true);},
+     onText(text){
+       for(const part of speechParts(text)){
+         addMessage(part,'Ovoz',false);
+         showSigns(part,true);
+       }
+     },
      onTranscriptionError(e){
        if(controller.signal.aborted)return;
        if(e.status===401)failed(e);
        else toast('Nutq matnga aylanmadi. '+e.message);
      },
      onError:failed
-   }).then(hold=>{
-     if(!controller.signal.aborted)holdForTurn.current=hold;
+   }).then(session=>{
+     if(!controller.signal.aborted)capture.current=session;
    }).catch(failed);
  }
  function startLive() {
    prepareSpeech();
    setCameraMode('camera');
    signsQueue.current=[];activeSigns.current=null;setUtterance(null);
+   setLiveStatus('');
    setLive(true);
-   startLiveMicrophone();
+ }
+ async function stopLiveMicrophone() {
+   const controller=liveMic.current, session=capture.current;
+   capture.current=null;
+   setLiveStatus('');
+   setMicError('');
+   if(session) {
+     setFinishingMic(true);
+     await session.finish();
+     if(controller!==liveMic.current || controller.signal.aborted)return;
+     setFinishingMic(false);
+   }
+   controller?.abort();
+   liveMic.current=null;
  }
  async function recordAudio() {
    if (stopRecording.current) { stopRecording.current(); return; }
@@ -265,7 +302,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
  const manualBusy = recording || micPending || transcribing;
  const lastSign = messages.findLast(m=>m.source==='Imo-ishora');
  const micState = micError ? 'Mikrofon o‘chiq' : recording ? 'Yozilmoqda' : transcribing ? 'Aniqlanmoqda' :
-   micPending ? 'Kutilmoqda' : !live ? 'Mikrofon o‘chiq' : liveStatus==='Javobingizni ayting.' ? 'Tinglayapman' :
+   micPending ? 'Kutilmoqda' : !live||!liveStatus ? 'Mikrofon o‘chiq' : liveStatus==='Javobingizni ayting.' ? 'Tinglayapman' :
    liveStatus.includes('eshitilmoqda') ? 'Ovoz bor' : liveStatus.includes('ochilmoqda') ? 'Ulanmoqda' : 'Mikrofon yoniq';
  const hasDraft = !live && draft!==null;
  const typedText = hasDraft ? draft : input;
@@ -302,7 +339,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
      <section className="meeting-head" aria-label="Ikki tomonlama jonli suhbat">
        <div>
          <h1>{live?'Suhbat davom etmoqda':'Jonli suhbat'}</h1>
-         <p>{live?'Ishora yoki nutq tugagach, tarjima avtomatik boshlanadi.':'Boshlash uchun kamera va mikrofonga ruxsat bering.'}</p>
+         <p>{live?'So‘zni tekshiring yoki avtomatik ovozni yoqing. Ovozli javob uchun mikrofonni yoqing.':'Ishora qilish uchun faqat kameraga ruxsat bering.'}</p>
        </div>
        <button className="meeting-start" disabled={manualBusy} aria-pressed={live}
          aria-label={live?'Suhbatni to‘xtatish':'Jonli suhbatni boshlash'} onClick={live?stopLive:startLive}>
@@ -332,7 +369,7 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
        <section ref={replyPane} className="meeting-panel workspace-reply live-conversation" aria-labelledby="reply-title">
          <header className="turn-heading">
            <div><span className="turn-icon"><Mic size={22}/></span><h2 id="reply-title">Ovozdan ishoraga</h2></div>
-           <span className={cn('device-state',(live&&!micError||recording)&&'is-on')}>{micState}</span>
+           <span className={cn('device-state',(live&&liveStatus&&!micError||recording)&&'is-on')}>{micState}</span>
          </header>
          <div className="reply-stage">
            <SignPlayback cameraActive={live || cameraActive} utterance={utterance} onFinish={finishSigns}
@@ -341,8 +378,12 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
          <div className="turn-status">
            {micError?<div role="alert">{micError} <button className="room-link" onClick={startLiveMicrophone}>Mikrofonni qayta yoqish</button></div>:
              <p role="status" className="mic-status">
-               {live?<><AudioLines size={20}/>{liveStatus}</>:recording?'Gapiring. Tugatgach, yozuvni to‘xtating.':micPending?'Mikrofonga ruxsat bering.':transcribing?'Gap ishoraga aylantirilmoqda…':utterance?'Matnni o‘zgartirib, yana ko‘rishingiz mumkin.':'O‘zbekcha gapiring yoki matn kiriting.'}
+               {live?<><AudioLines size={20}/>{finishingMic?'Oxirgi gap matnga aylantirilmoqda…':liveStatus||'Ovozli javob uchun mikrofonni yoqing.'}</>:recording?'Gapiring. Tugatgach, yozuvni to‘xtating.':micPending?'Mikrofonga ruxsat bering.':transcribing?'Gap ishoraga aylantirilmoqda…':utterance?'Matnni o‘zgartirib, yana ko‘rishingiz mumkin.':'O‘zbekcha gapiring yoki matn kiriting.'}
              </p>}
+           {live&&!micError&&<button className="room-link mic-action" aria-pressed={!!liveStatus} disabled={finishingMic}
+             onClick={liveStatus?stopLiveMicrophone:startLiveMicrophone}><Mic size={17}/>
+             {liveStatus?'Mikrofonni o‘chirish':'Mikrofonni yoqish'}
+           </button>}
            {!live&&<button className={cn('room-link mic-action',manualBusy&&'is-recording')} onClick={recordAudio} aria-pressed={recording}>
              {manualBusy?<Square size={14} fill="currentColor"/>:<Mic size={17}/>}
              {micPending||transcribing?'Bekor qilish':recording?'Yozuvni to‘xtatish':'Mikrofonni yoqish'}
@@ -384,8 +425,8 @@ function Workspace({user,onHome,onSignOut,onExpired,onSettings,settings,toast}){
        </details>
      </section>
      <footer className="meeting-note">
-       <p><ShieldCheck size={17}/> Kamera tasviri qurilmada qoladi. Ovoz va matn ElevenLabs orqali qayta ishlanadi.</p>
-       <p>Aniq tanilgan ishoralar birga ovozda aytiladi. Lug‘atda yo‘q iboralar matnda ko‘rsatiladi.</p>
+       <p><ShieldCheck size={17}/> Kamera tasviri qurilmada qoladi. {transcriptionNotice} Ovoz chiqarish uchun matn ElevenLabs xizmatiga yuboriladi.</p>
+       <p>So‘zni tekshirib ayting yoki gapga qo‘shing. Avtomatik ovoz yoqilganda tekshiruvdan o‘tgan so‘z darhol aytiladi.</p>
        <p><span className="voice-badge">Davronbek · Eleven v4 · O‘zbekcha</span>
          <a href="https://imkon.terantrade.uz" target="_blank" rel="noreferrer">Masofaviy videoaloqa <ExternalLink size={14}/></a>
        </p>

@@ -17,3 +17,6 @@ node_modules
 
 # Non-commercial preview assets, kept outside published bundles.
 .local-models/
+
+# Reproducible, checksum-verified speech models (scripts/prepare-tinyasr.mjs)
+/public/tinyasr/

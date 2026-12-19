@@ -184,3 +184,41 @@ test('automatic speech rejects incomplete clips, malformed confidence and cancel
   assert.equal(await confirmForConversation(async()=>{controller.abort();return good;},good,clip,signal),false);
   assert.equal(await confirmForConversation(unused,good,clip,signal),false);
 });
+
+test('a long lead-in can be trimmed only with stable neural labels and two matching recorded windows',async()=>{
+  const {confirmForConversation}=await import('./sign-playback.js');
+  const sequence=Array.from({length:24},(_,i)=>i);
+  const clip={sequence,body:sequence.map(i=>Float32Array.of(i)),elapsed:3450,times:sequence.map(i=>i*150)};
+  const base={text:'sinov-ibora',score:.99}, strong={...base,reference:true};
+  async function check(replies){
+    const windows=[];
+    const ok=await confirmForConversation(async(s,b,t)=>{
+      assert.deepEqual(s,b.map(frame=>frame[0]));
+      assert.deepEqual(s,t.map(time=>time/150));
+      windows.push([s[0],s.at(-1)]);
+      return replies.shift();
+    },base,clip,new AbortController().signal);
+    return {ok,windows};
+  }
+  assert.deepEqual(await check([base,strong,strong]),{ok:true,windows:[[3,20],[6,23],[8,21]]});
+  for(const candidate of [null,base,{...strong,score:.94},{...strong,text:'boshqa'},{...strong,reviewOnly:true}]){
+    assert.equal((await check([base,candidate,strong])).ok,false);
+    assert.equal((await check([base,strong,candidate])).ok,false);
+  }
+  assert.equal((await check([{...strong,text:'boshqa'},strong,strong])).windows.length,1);
+});
+
+test('opening shape must be backed by three high-confidence reference matches if the centre is empty',async()=>{
+  const {confirmForConversation}=await import('./sign-playback.js');
+  const times=Array.from({length:15},(_,i)=>i*100);
+  const clip={sequence:times,body:times,times,elapsed:1400};
+  const good={score:.98,text:'kitob',reference:true};
+  const verify=(...answers)=>confirmForConversation(async()=>answers.shift(),good,clip,new AbortController().signal);
+  assert.equal(await verify(null,good,good),true);
+  for(const invalid of [{...good,score:.91},{...good,text:'qish'},{...good,reviewOnly:true}]){
+    assert.equal(await verify(invalid,good,good),false);
+    assert.equal(await verify(null,invalid,good),false);
+    assert.equal(await verify(null,good,invalid),false);
+  }
+  assert.equal(await verify(null,good,{...good,reference:false}),false);
+});

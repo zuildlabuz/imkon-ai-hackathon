@@ -5,12 +5,13 @@ import { Readable } from 'node:stream';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import worker from './worker/index.js';
+import {prepareTinyAsr} from './scripts/prepare-tinyasr.mjs';
 import { visionAssets, workerVisionPath, workerVisionScript } from './scripts/vision-assets.mjs';
 
 const serverKeys = ['ACCOUNT_USERNAME', 'ACCOUNT_PASSWORD_SHA256', 'SESSION_SECRET',
   'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_MODEL_ID'];
 
-function localServices(mode) {
+function localServices(mode, isPreview) {
   function mountApi(server) {
     const values = loadEnv(mode, server.config.envDir, serverKeys);
     const env = Object.fromEntries(serverKeys.map(key => [key, values[key]]));
@@ -44,6 +45,9 @@ function localServices(mode) {
   }
   return {
     name: 'imkon-local-services',
+    async configResolved(config) {
+      if (!isPreview && config.env.VITE_STT_PROVIDER!=='elevenlabs') await prepareTinyAsr();
+    },
     configurePreviewServer: mountApi,
     configureServer(server) {
       mountApi(server);
@@ -72,8 +76,8 @@ function localServices(mode) {
   };
 }
 
-export default defineConfig(({mode}) => ({
-  plugins: [react(), localServices(mode)],
+export default defineConfig(({mode,isPreview}) => ({
+  plugins: [react(), localServices(mode,isPreview)],
   worker: {format: 'es'},
   build: {outDir: 'dist/client', target: 'es2022', chunkSizeWarningLimit: 700},
   server: {host: '127.0.0.1', port: 4178, fs: {deny: ['.env', '.env.*', '.dev.vars*', '*.{crt,pem}', '**/.git/**','**/.local-models/**']}},

@@ -242,3 +242,25 @@ test('a terminal send error stops the live stream while a transient error permit
   assert.equal(streams.length,1);
   assert.deepEqual(ends.map(e=>e.status),[403]);
 });
+
+test('consecutive signs survive slow responses and one failure without blocking signals or replaying an echo',async t=>{
+  let finish;
+  const {client,calls,streams,messages}=setup(t,{action:body=>{
+    if(body.type==='signal')return new Response(null,{status:204});
+    if(body.id==='a')return new Promise(resolve=>{finish=()=>resolve(Response.json({message:body}));});
+    if(body.id==='b')return Response.json({error:'offline'},{status:503});
+    return Response.json({message:body});
+  }});
+  streams[0].send(snapshot());await settle();
+  const post=(id,text)=>client.send({type:'message',kind:'sign',id,text});
+  const first=post('a','kitob');
+  const failed=assert.rejects(post('b','metro'),{status:503});
+  const third=post('c','ochish');
+  await client.send({type:'signal'});
+  assert.deepEqual(calls.map(c=>c.body.type),['message','signal']);
+  streams[0].send({type:'message',message:calls[0].body});
+  await settle();finish();
+  await Promise.all([first,failed,third]);
+  assert.deepEqual(messages.map(m=>m.text),['kitob','ochish']);
+  assert.deepEqual(calls.filter(c=>c.body.type==='message').map(c=>c.body.id),['a','b','c']);
+});

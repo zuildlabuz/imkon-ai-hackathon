@@ -323,27 +323,66 @@ test('continuous camera never locks on an uninterrupted stream and skips false r
   assert.ok(clips[1].start>=clips[0].end-300);
 });
 
-test('sentence endpoint uses camera time, not the speed of inference',async()=>{
+test('confirmed signs go directly to the queue, suppressing only the same movement',async()=>{
   const {createSignTurn}=await import('./sign-turn.js');
-  const shown=[],spoken=[];
-  const turn=createSignTurn(text=>shown.push(text),text=>spoken.push(text));
-  turn.verified('kitob',{start:0,end:1000},1);
-  turn.observe('rest',1580,1);
-  turn.verified('ochish',{start:1690,end:2600},1);
-  assert.equal(shown.at(-1),'kitob ochish');
-  turn.observe('capturing',3400,1);
-  turn.observe('rest',3500,1);
-  assert.deepEqual(spoken,[]);
-  turn.observe('rest',3570,1);
-  turn.observe('ready',3880,1);
-  assert.deepEqual(spoken,['kitob ochish']);
-  turn.verified('metro',{start:4800,end:7000},1);
-  turn.verified('metro',{start:6740,end:7900},1);
-  assert.equal(shown.at(-1),'metro');
-  turn.observe('ready',9500,2);
-  assert.equal(shown.at(-1),'');
-  turn.observe('ready',10500,2);
-  assert.equal(spoken.length,1);
+  const spoken=[];
+  const turn=createSignTurn(text=>spoken.push(text));
+  assert.equal(turn.verified('kitob',{start:0,end:1000,movement:1},1),true);
+  assert.deepEqual(spoken,['kitob']);
+  assert.equal(turn.verified('kitob',{start:800,end:1700,movement:1},1),false);
+  assert.equal(turn.verified('Kitob',{start:2300,end:4000,movement:1},1),false);
+  assert.equal(turn.verified('kitob',{start:4300,end:5100,movement:2},1),true);
+  assert.equal(turn.verified('ochish',{start:5000,end:6100,movement:2},1),true);
+  assert.equal(turn.verified('metro',{start:2400,end:5100,movement:1},1),false);
+  turn.reset();
+  assert.deepEqual(spoken,['kitob','kitob','ochish']);
+});
+
+test('only consistent growing early windows can start automatic confirmation',async()=>{
+  const {createSignTurn}=await import('./sign-turn.js');
+  const turn=createSignTurn(assert.fail);
+  const stable=(label,end,score=.98,epoch=1)=>turn.stable({label,score},{probe:true,start:0,end},epoch);
+  assert.equal(stable('a',400),false);
+  assert.equal(stable('b',700),false);
+  assert.equal(stable('b',700),false);
+  assert.equal(stable('b',1000,.92),false);
+  assert.equal(stable('b',1300),false);
+  assert.equal(stable('b',1600),true);
+  assert.equal(stable('b',1900,.99,2),false);
+});
+
+test('live probes retain real chronological inputs, no frame padding during a dropout',async()=>{
+  const {normalizeTiming}=await import('./uzsl-inference.js');
+  const {confirmForConversation}=await import('./sign-playback.js');
+  const c=createSignCollector({continuous:true,live:true}), ranges=[];
+  for(let i=0;i<26;i++) {
+    const t=i*60;
+    const clip=c.push(i===5?rest():signing(t),t,false,false,true);
+    assert.ok(c.push(signing(t),t,false,false,true).ignored);
+    if(clip.sequence)ranges.push(clip);
+  }
+  const clip=ranges[0];
+  assert.ok(clip.probe && ranges.length>=3);
+  assert.equal(clip.sequence.length,8);
+  assert.deepEqual(clip.times,[0,60,120,180,240,360,420,480]);
+  const input=normalizeTiming(clip.sequence,clip.body,clip.times);
+  assert.equal(input.sequence.length,32);
+  assert.deepEqual(input.sequence.at(-1),clip.sequence.at(-1));
+  assert.equal(new Set(input.sequence).size,32);
+  assert.ok(preprocessSequence(input.sequence).every(Number.isFinite));
+  assert.throws(()=>normalizeTiming(clip.sequence,clip.body,clip.times.toReversed()));
+  const value={text:'metro',score:.99,agreed:true};
+  assert.ok(await confirmForConversation(async(s,b,times)=>{
+    assert.deepEqual(times,clip.times.slice(1,-1));
+    assert.deepEqual(s,clip.sequence.slice(1,-1));
+    assert.deepEqual(b,clip.body.slice(1,-1));
+    return value;
+  },value,clip,new AbortController().signal));
+  const series=Array.from({length:40},(_,i)=>i);
+  const indexes=normalizeTiming(series,series,series.map(i=>i**2)).sequence;
+  assert.equal(new Set(indexes).size,32);
+  assert.equal(indexes[0],0);
+  assert.equal(indexes.at(-1),39);
 });
 
 test('fast hand tracking keeps anatomical sides on an unmirrored stream and does not reuse absent hands',async()=>{
@@ -560,12 +599,13 @@ test('a slow startup uses Holistic Lite before starting a separate hand worker',
     // A completed 1.3 s body pass must not force another blocking pass.
     latency=160;
     await engine.track({},true,true);
-    assert.equal(samples.at(-1).fast,true);
-    assert.ok(samples.at(-1).anchorAgeMs>950);
-    assert.equal(samples.at(-1).faceLandmarks,undefined);
+    assert.equal(samples.length,8);
+    assert.equal(samples.at(-1).leftHandLandmarks.length,21,'simultaneous Holistic wins over an empty hand pass');
+    assert.equal(samples.at(-1).rightHandLandmarks.length,21);
+    assert.equal(samples.at(-1).faceLandmarks.length,468);
     time+=100;
     await engine.track({},true,true);
-    assert.equal(samples.at(-1).fast,true);
+    assert.equal(samples.length,9);
     assert.equal(samples.at(-1).faceLandmarks.length,468);
   } finally {await engine.close();}
   assert.ok(workers.every(worker=>worker.closed));
@@ -618,4 +658,77 @@ test('six live samples can finish with two real end-pose frames, never synthetic
   for(let i=0;i<6;i++)c.push(pose(i),i*195,false,true);
   assert.equal(c.push(pose(0),1170,false,true).phase,'short');
   assert.equal(c.push(pose(1),1365,false,true).elapsed,195);
+});
+
+test('waking a suspended event loop allows fresh frames; a real camera stall still times out',async t=>{
+  const {watchFrames}=await import('./camera-frames.js');
+  let now=0,stalls=0,tick;
+  t.mock.method(performance,'now',()=>now);
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return 0;});
+  const video={requestVideoFrameCallback(){return 0;},cancelVideoFrameCallback(){}};
+  const watcher=watchFrames(video,assert.fail,()=>true,()=>stalls++);
+  t.after(()=>watcher.stop());
+  now=3600000;tick();
+  assert.equal(stalls,0);
+  for(let i=0;i<11;i++){now+=1000;tick();}
+  assert.equal(stalls,1);
+});
+
+test('a long live movement keeps its prefix until confirmed then consumes only those observations',()=>{
+  const c=createSignCollector({continuous:true,live:true});
+  let rolling,expanded;
+  for(let i=0;i<=34;i++){
+    const value=c.push(signing(i*80),i*80,false,false,true);
+    if(value.rolling)rolling=value;
+    if(value.probe && value.end>2400)expanded=value;
+  }
+  assert.equal(rolling.start,0);
+  assert.equal(expanded.start,0);
+  assert.ok(expanded.end>rolling.end);
+  c.advance(rolling);
+  const next=c.push(signing(2800),2800,false,false,true);
+  assert.equal(next.phase,'capturing');
+  assert.equal(next.elapsed,480);
+});
+
+test('an early confirmation survives a brief turning point but a genuine rest allows repetition',()=>{
+  function run(hold){
+    const c=createSignCollector({continuous:true,live:true});
+    const moving=step=>{
+      const r=signing(step*90);
+      for(const p of r.leftHandLandmarks)p.y+=.1*Math.cos(step*90/320);
+      return r;
+    };
+    let first,last,endpoint;
+    for(let i=0;i<18;i++){
+      const clip=c.push(moving(i),i*100,false,true,true);
+      if(!first && clip.probe){first=clip;c.advance(first);}
+    }
+    for(let i=0;i<hold;i++){
+      const clip=c.push(moving(17),1800+i*100,false,true,true);
+      if(clip.sequence&&!clip.probe)endpoint=clip;
+    }
+    for(let i=0;i<12;i++){
+      const next=c.push(moving(18+i),1800+(hold+i)*100,false,true,true);
+      if(next.probe)last=next;
+    }
+    assert.equal(endpoint.movement,first.movement);
+    return first.movement===last.movement;
+  }
+  assert.equal(run(4),true);
+  assert.equal(run(9),false);
+});
+
+test('rolling camera searches have a bounded recent view without erasing a slow prefix',()=>{
+  const c=createSignCollector({continuous:true,live:true});
+  const windows=[];
+  for(let t=0;t<=4800;t+=80){
+    const clip=c.push(signing(t),t,false,false,false);
+    if(clip.rolling)windows.push(clip);
+  }
+  assert.deepEqual(windows.map(x=>x.end),[2400,3600,4800]);
+  assert.equal(windows.at(-1).start,0);
+  assert.equal(windows.at(-1).recent.start,2400);
+  assert.equal(windows.at(-1).recent.end,4800);
+  assert.equal(windows.at(-1).recent.sequence.length,31);
 });

@@ -377,3 +377,32 @@ test('everyday requests reuse actual equivalent motions and leave missing meanin
   for (const phrase of ['Ha','Yo‘q','Yaxshimisiz?','Ismingiz nima?','Xayr'])
     assert.deepEqual(planSigns(phrase,lex).map(s=>s.kind),['text'],phrase);
 });
+
+test('spoken greetings, idioms and locations preserve clauses and original caption offsets',async()=>{
+  const lex=makeLexicon(JSON.parse(await readFile(new URL('../public/vision/sign-motion/index.json',import.meta.url))));
+  const line='Nima gap? Ishlar yaxshimi? Charchamayapsizmi? Ertalabki soat 08:30. Siz bozordamisiz? Men Toshkentdaman.';
+  const steps=planSigns(line,lex);
+  assert.deepEqual(steps.map(s=>s.entry?.name??s.kind),
+    ['text','text','text','Ertalabgi soat 8_30','Bozor','Toshkent shahri']);
+  assert.deepEqual(steps.map(s=>line.slice(s.from,s.to)),
+    ['Nima gap','Ishlar yaxshimi','Charchamayapsizmi','Ertalabki soat 08:30','bozordamisiz','Toshkentdaman']);
+  assert.ok(steps.every(s=>s.boundary==='sentence'));
+  for (const [phrase,name] of [
+    ['Nima gaplar?',undefined],['Gap.', 'Gap'],['Salom nima gap?', 'assalomu alaykum'],
+    ['Men sizni yaxshi ko‘raman.', 'Sevmoq'],["Seni yaxshi ko'raman!",'Sevmoq'],
+    ['Men sizni ko‘raman.', 'Ko‘rmoq'],['Men bu kitobni yaxshi ko‘raman.',undefined],
+    ['МЕН ТОШКЕНТДАМАН.', 'Toshkent shahri'],['Bozordanman.', 'Bozor'],
+    ['Ertalabki soat 08:45.',undefined],['Yarim final.', 'Yarim final']
+  ]) assert.deepEqual(planSigns(phrase,lex).map(s=>s.entry?.name),[name],phrase);
+  assert.equal(lex.words.has("sizni yaxshi ko'raman"),false);
+});
+
+test('fractional amounts and inflected negatives never produce misleading partial signs',async()=>{
+  const lex=makeLexicon(JSON.parse(await readFile(new URL('../public/vision/sign-motion/index.json',import.meta.url))));
+  for (const phrase of [
+    'Bir yarim soat','Soat o‘n yarimda keling','O‘n ikki yarim','Sakkiz yarim ming so‘m',
+    'Menga yordam bermasangiz','Men dori ichmasligim kerak','Kitobni ochmasligingizni so‘rayman'
+  ]) assert.deepEqual(planSigns(phrase,lex).map(s=>[s.kind,s.text]),[['text',phrase]],phrase);
+  assert.deepEqual(planSigns('Menga yordam bera olmasangiz, qo‘ng‘iroq qiling.',lex).map(s=>s.entry?.name??s.kind),
+    ['text','Qo‘ng‘iroq qilmoq']);
+});

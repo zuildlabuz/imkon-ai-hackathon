@@ -1,3 +1,4 @@
+import {policy} from './sign-policy.js';
 // Shoulder-relative input used by the pinned Uzbek Sign Language AI BiGRU.
 const brows = [33,133,159,145,362,263,386,374,70,105,107,300,334,336];
 
@@ -48,7 +49,7 @@ export function chooseSign(small, wide) {
   if(comparable(small.text)===comparable(wide.text))return {...small,score:Math.min(small.score,wide.score),agreed:true};
   // Disagreeing closed-set classifiers need stronger evidence. Do not compare their
   // raw probabilities as if scores from two different vocabularies were calibrated.
-  const a=small.score>=.95,b=wide.score>=.95;
+  const a=small.score>=policy.automatic,b=wide.score>=policy.automatic;
   if(a===b)return null;
   return a?small:wide;
 }

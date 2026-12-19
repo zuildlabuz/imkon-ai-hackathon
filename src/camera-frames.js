@@ -46,9 +46,16 @@ export function watchFrames(video,consume,canRun,onStall) {
     latest={...frame,observedAt:seen};
     drain();
   }
+  let checked=seen;
   const timer=setInterval(()=>{
-    if(!canRun())seen=performance.now();
-    else if(performance.now()-seen>10000)onStall();
+    const now=performance.now();
+    // A suspended page cannot receive either camera callbacks or watchdog
+    // ticks. Give it a fresh interval on wake before declaring a dead track.
+    if(!canRun() || now-checked>3000){
+      latest=null;
+      seen=now;
+    } else if(now-seen>10000)onStall();
+    checked=now;
   },1000);
   schedule();
   return {

@@ -220,3 +220,16 @@ test('a dictionary example stays private and immediately yields to a real room t
   assert.equal(w.call.signed.text,'Rahmat');
   assert.equal(w.call.messages.length,1);
 });
+
+test('a second spoken turn stays behind every part of the first one',async t=>{
+  const w=await mount(t,'voice');
+  const first='Salom '.repeat(410).trim();
+  w.act(()=>{
+    w.call.publish('voice',first);
+    w.call.publish('voice','Ikkinchi gap.');
+  });
+  const texts=Array.from(w.call.messages,m=>m.text);
+  assert.equal(texts.pop(),'Ikkinchi gap.');
+  assert.equal(texts.join(' '),first);
+  assert.ok(texts.every(text=>text.length<=1000));
+});

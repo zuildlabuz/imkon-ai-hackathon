@@ -124,3 +124,51 @@
 .camera-inspector pre {
   margin: 8px 0 0; max-height: 55vh; overflow: auto; font: inherit; color: inherit;
 }
+
+/* Sign review and session-only examples share the same controls in both views. */
+.sign-options,.sign-learn,.sign-choices,.room-phrase {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  --sign-ink:#193b66;--sign-bg:#eef5fd;--sign-on:#066451;--sign-border:#b7cbe3;
+}
+.sign-options {justify-content:space-between;margin:8px 0}
+.sign-learn {margin:10px 0;padding:12px;border:1px solid var(--sign-border);border-radius:14px}
+.sign-learn p,.sign-learn label {width:100%;text-align:start;font-size:14px;line-height:1.45;margin:0}
+.sign-learn label {display:grid;gap:4px;font-weight:650}
+:is(.sign-learn,.room-phrase) input {
+  width:100%;min-width:0;min-height:44px;padding:7px 10px;border-radius:10px;
+  color:#142f50;background:white;border:1px solid var(--sign-border);font:inherit;font-size:16px;
+}
+:is(.uzsl-camera,.self-camera) :is(.sign-options,.sign-choices,.sign-learn,.room-phrase) button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 12px;
+  border:1px solid var(--sign-border);border-radius:12px;cursor:pointer;color:var(--sign-ink);
+  font:inherit;font-size:14px;line-height:1.25;font-weight:650;background:var(--sign-bg);
+  min-height:44px;max-width:100%;overflow-wrap:anywhere;white-space:normal;
+}
+:is(.uzsl-camera,.self-camera) :is(.sign-choices button[aria-pressed=true],.sign-options button[aria-checked=true]) {
+  color:white;background:var(--sign-on);border-color:var(--sign-on);
+}
+:is(.sign-options,.sign-learn,.sign-choices,.room-phrase) button:disabled {opacity:.62;cursor:default}
+:is(.sign-options,.sign-learn,.sign-choices,.room-phrase) :is(button,input):focus-visible {
+  outline:3px solid #3686dc;outline-offset:2px;
+}
+.sign-options [role=switch] span {display:inline-flex;width:26px;flex:none;padding:3px;background:currentColor;border-radius:20px}
+.sign-options [role=switch] span::after {content:'';width:10px;height:10px;border-radius:50%;background:var(--sign-bg)}
+.sign-options [aria-checked=true] span::after {margin-left:auto;background:var(--sign-on)}
+.self-camera :is(.sign-options,.sign-choices,.sign-learn,.room-phrase) {
+  --sign-ink:#f0f6ff;--sign-bg:#343b5c;--sign-border:#63729b;--sign-on:#086456;gap:6px;justify-content:center;
+}
+.self-camera .sign-options {margin:0 0 6px}
+.self-camera .sign-choices {margin:0 0 6px}
+.self-camera .room-phrase {margin:6px 0}
+.self-camera .room-phrase input {flex:1 1 114px}
+.room-ui .self-camera :is(.sign-options,.sign-choices,.sign-learn,.room-phrase) button {font-size:13px;padding:7px 9px}
+.room-ui .self-camera .self-confirm {flex-wrap:wrap}
+.room-ui .self-camera .self-confirm b {flex:1 1 68px}
+.room-ui .self-camera .self-feedback:has(.sign-options,.sign-choices,.sign-learn,.room-phrase) {max-height:min(32vh,245px);overflow:auto}
+.room-ui .self-camera .self-feedback:has(.sign-learn) {max-height:min(41vh,300px)}
+.uzsl-camera :is(.turn-tools,.turn-status)[hidden] {display:none}
+@media(max-width:540px){
+  .sign-options {gap:6px}
+  .uzsl-camera .sign-options button {padding:7px 9px;font-size:13px}
+  .sign-options button {flex:1 1 auto}
+}

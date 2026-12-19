@@ -94,9 +94,9 @@ export default {
    if(!env.ELEVENLABS_API_KEY)return json({error:'Ovoz xizmati hali ulanmagan.'},503);
    if(url.pathname==='/api/speech'&&request.method==='POST'){
     const text=(await speechBody.json())?.text;if(typeof text!=='string'||!text.trim()||text.length>1000)return json({error:'Ovozga aylantirish uchun 1–1000 belgili matn yozing.'},400);
-    const response=await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID||'agoC45V78njTIxYzwmSb')}?output_format=mp3_44100_128`,{method:'POST',headers:{'xi-api-key':env.ELEVENLABS_API_KEY,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify({text:text.trim(),model_id:env.ELEVENLABS_MODEL_ID||'eleven_v4',language_code:'uz',voice_settings:{stability:.5,similarity_boost:.75}}),signal:AbortSignal.timeout(45000)});
+    const response=await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID||'agoC45V78njTIxYzwmSb')}/stream?output_format=mp3_44100_128`,{method:'POST',headers:{'xi-api-key':env.ELEVENLABS_API_KEY,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify({text:text.trim(),model_id:env.ELEVENLABS_MODEL_ID||'eleven_v4',language_code:'uz',voice_settings:{stability:.5,similarity_boost:.75}}),signal:AbortSignal.timeout(45000)});
     if(!response.ok)return providerError(response.status);
-    return new Response(response.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+    return new Response(response.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store, no-transform','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'}});
    }
    if(url.pathname==='/api/transcribe'&&request.method==='POST'){
     const form=await speechBody.formData();const audio=form.get('audio');

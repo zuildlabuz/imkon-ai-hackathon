@@ -1,3 +1,4 @@
+import {transcriptionNotice} from './tinyasr.js';
 import React,{useState,useRef,useEffect} from 'react';
 import {ArrowRight, LogOut, LoaderCircle, Mic, Hand, Settings2, Users, UserRound, Monitor, Camera, KeyRound, Info, Check} from 'lucide-react';
 import {cleanCode,enterRoom,formatCode,leaveRoom,validCode} from './room-client.js';
@@ -121,7 +122,7 @@ export default function MeetingHub({user,onHome,onSettings,onSignOut,onExpired,s
           </fieldset>
         </form>
         <p className="lobby-privacy">{voice?<Mic size={15}/>:<Camera size={15}/>}
-          {voice?'Kirgach, mikrofonni yoqishingiz mumkin. Nutq ElevenLabs orqali matnga aylanadi.':'Kirgach, kamerani yoqishingiz mumkin. Tasvir qurilmangizda qoladi.'}</p>
+          {voice?'Mikrofonni yoqsangiz, ovozli rejimdagi suhbatdoshlar sizni eshitadi. '+transcriptionNotice:'Kirgach, kamerani yoqishingiz mumkin. Tasvir qurilmangizda qoladi.'}</p>
         {user&&!joining&&<button className="lobby-local" onClick={()=>{prepareSpeech();setShared(true);}} disabled={busy}><Monitor size={18}/> Bir qurilmada suhbat <ArrowRight size={16}/></button>}
         {!user&&<button className="lobby-local" onClick={onHome} disabled={busy}><Users size={18}/> Yangi xona yaratish uchun hisobga kiring</button>}
       </section>

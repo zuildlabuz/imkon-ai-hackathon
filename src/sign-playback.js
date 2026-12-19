@@ -1,3 +1,4 @@
+import {policy} from './sign-policy.js';
 import {SIGN_LABELS, signText} from './uzsl.js';
 import {planPhrases} from './uzbek-phrases.js';
 import {uzslrMotion} from './uzslr-motion.js';
@@ -169,11 +170,11 @@ export function matchesReference(body, motion) {
     }
     previous=row;
   }
-  return previous[steps]/(2*steps)<=.12;
+  return previous[steps]/(2*steps)<=policy.distance;
 }
 
 function confident(value) {
-  return !value?.reviewOnly && Number.isFinite(value?.score) && value.score>=.95 && value.score<=1 &&
+  return !value?.reviewOnly && Number.isFinite(value?.score) && value.score>=policy.automatic && value.score<=1 &&
     typeof value.text==='string' && tokens(value.text).length>0;
 }
 
@@ -189,17 +190,52 @@ export async function verifyForSpeech(value, body, signal) {
 
 export async function confirmForConversation(predict,value,clip,signal,onReject) {
   function reject(reason) {onReject?.(reason);return false;}
-  if(signal.aborted || !confident(value) || clip?.sequence?.length!==32 || clip.body?.length!==32)return reject('invalid-clip');
-  // Skip four transition frames at each end. Resample frames 4–27 together
-  // for both models, and keep the full clip for geometric verification below.
-  const indices=Array.from({length:32},(_,i)=>4+Math.round(i*23/31));
-  const check=await predict(indices.map(i=>clip.sequence[i]),indices.map(i=>clip.body[i]));
+  const size=clip?.sequence?.length;
+  if(signal.aborted || !confident(value) || !size || clip.body?.length!==size)return reject('invalid-clip');
+  let check;
+  if(clip.times) {
+    const times=clip.times;
+    if(size<policy.samples || times.length!==size || times.at(-1)-times[0]<policy.duration ||
+       times.some((t,i)=>!Number.isFinite(t) || (i && t<=times[i-1])))return reject('invalid-clip');
+    // Trim real observations on both sides. Keep their timestamps aligned,
+    // including when the camera changes speed mid-sign.
+    const trim=Math.max(1,Math.round(size/8));
+    check=await predict(clip.sequence.slice(trim,-trim),clip.body.slice(trim,-trim),times.slice(trim,-trim),true);
+  } else {
+    if(size!==32)return reject('invalid-clip');
+    const indices=Array.from({length:32},(_,i)=>4+Math.round(i*23/31));
+    check=await predict(indices.map(i=>clip.sequence[i]),indices.map(i=>clip.body[i]));
+  }
   if(signal.aborted)return reject('aborted');
+  const corroborated=async(a,b)=>{
+    const match=await predict(clip.sequence.slice(a,b),clip.body.slice(a,b),clip.times.slice(a,b));
+    return !signal.aborted && confident(match) && match.reference===true &&
+      normalize(match.text)===normalize(value.text);
+  };
+  // The symmetric crop may remove the defining opening hand shape. Never
+  // override a competing label or a review-only result. With no centre label,
+  // require THREE growing windows with high confidence and geometric matches.
+  if(check==null && value.reference===true && clip.times && size>=12){
+    const times=clip.times;
+    const before=i=>times.findLastIndex((t,j)=>j<i && t<=times[i]-85);
+    const middle=before(size-1),early=before(middle);
+    if(early>=policy.samples-1 && times[early]-times[0]>=policy.duration &&
+       await corroborated(0,early+1) && await corroborated(0,middle+1))return true;
+  }
   if(!confident(check))return reject('center-unconfirmed');
   if(normalize(check.text)!==normalize(value.text))return reject('label-mismatch');
   // The local dictionary includes alternate recordings of the same sign.
   // Require the same neural label on both windows before trusting a match.
   if (value.reference && check.reference) return true;
   const supported=await verifyForSpeech({...value,agreed:value.agreed===true&&check.agreed===true},clip.body,signal);
-  return supported || reject('no-reference-match');
+  if(supported)return true;
+  // A long motion can begin with the hands moving into position. If both
+  // neural passes already agree at the required confidence, try a single
+  // overlapping window without that lead-in. Both new windows must pass
+  // the same confidence check AND independently match a recorded reference.
+  if(clip.times && size>=16 && clip.elapsed>=policy.window && !signal.aborted){
+    const start=Math.round(size/4),trim=Math.max(1,Math.round((size-start)/8));
+    if(await corroborated(start,size) && await corroborated(start+trim,size-trim))return true;
+  }
+  return reject('no-reference-match');
 }

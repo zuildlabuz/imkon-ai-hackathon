@@ -1,3 +1,4 @@
+import {policy} from './sign-policy.js';
 import {validHand} from './hand-tracking.js';
 import {bodyPoints} from './uzsl-wide.js';
 // UzSLR input contract: 32 frames, 118 face/hand points, xy + temporal differences.
@@ -28,7 +29,7 @@ export function preprocessSequence(frames){
  }
  return output;
 }
-export function decodePrediction(logits,{threshold=.85,margin=.25,labels=SIGN_LABELS,diagnostic}={}){
+export function decodePrediction(logits,{threshold=policy.model,margin=policy.margin,labels=SIGN_LABELS,diagnostic,shortlist}={}){
  if(logits.length!==labels.length||Array.from(logits).some(v=>!Number.isFinite(v))){
   if(diagnostic)diagnostic.reason='invalid-logits';
   return null;
@@ -38,19 +39,24 @@ export function decodePrediction(logits,{threshold=.85,margin=.25,labels=SIGN_LA
  const reason=ranked[0].score<threshold?'below-threshold':ranked[0].score-ranked[1].score<margin?'low-margin':null;
  if(diagnostic){
   diagnostic.reason=reason;
+  diagnostic.margin=ranked[0].score-ranked[1].score;
   diagnostic.top5=ranked.slice(0,5).map(({index,score})=>({index,label:labels[index],logit:logits[index],score}));
+ }
+ if(shortlist)for (const {index,score} of ranked.slice(0,policy.choices)) {
+  const label=labels[index];
+  shortlist.push({text:signText(label),score});
  }
  if(reason)return null;
  const top=ranked[0];return {label:labels[top.index],text:signText(labels[top.index]),score:top.score};
 }
-const MIN_SAMPLES = 8;
-const MIN_DURATION_MS = 400;
-export const MAX_DURATION_MS = 2400;
-const RELEASE_MS = 320;
-const MAX_GAP_MS = 500;
+const MIN_SAMPLES = policy.samples;
+const MIN_DURATION_MS = policy.duration;
+export const MAX_DURATION_MS = policy.window;
+const RELEASE_MS = policy.release;
+const MAX_GAP_MS = policy.maxGap;
 // Seven valid inter-frame gaps are enough for eight observations on a slow device.
 const SPARSE_LIMIT_MS = (MIN_SAMPLES - 1) * MAX_GAP_MS;
-const REST_MS = 520;
+const REST_MS = policy.rest;
 const HAND_START = FACE_POINTS.length;
 const NOSE = HAND_START + 42;
 const EYE = NOSE + 4;
@@ -97,20 +103,36 @@ function modelFrames(samples) {
   });
 }
 
-export function prepareClip(clip) {
+export function prepareClip(clip, live=false) {
     if (!clip.length) return {phase:'short',elapsed:0};
     const duration = clip.at(-1).time - clip[0].time;
     if (clip.length < MIN_SAMPLES || duration < MIN_DURATION_MS) return {phase:'short', elapsed:0};
     if (!hasMotion(clip)) return {phase:'still', elapsed:0};
-    const sampled = modelFrames(clip);
-    return {phase:'analyzing', elapsed:duration, start:clip[0].time, end:clip.at(-1).time, sequence:sampled.map(f=>f.points), body:sampled.map(f=>f.body)};
+    // In the live path pass every real observation to the model worker once,
+    // together with its original clock. The file analyser keeps its own API.
+    const sampled = live ? clip : modelFrames(clip);
+    return {phase:'analyzing', elapsed:duration, start:clip[0].time, end:clip.at(-1).time, sequence:sampled.map(f=>f.points), body:sampled.map(f=>f.body),
+      ...(live && {times:clip.map(f=>f.time)})};
 }
 
-export function createSignCollector({continuous=false,diagnose}={}) {
-  const separator=continuous ? 220 : RELEASE_MS;
+export function createSignCollector({continuous=false,live=false,diagnose}={}) {
+  const separator=continuous ? policy.liveRelease : RELEASE_MS;
   let samples = [], lastTime = null, handsAway = null, locked = false;
   let anchor = null, anchorTime = 0, heldSamples=0, resting = false, boundaryEnd=-Infinity;
   let extending=false, missed=0;
+  let movement=0, probeTime=-Infinity, probeCount=0, windowStart=null;
+  let spokeEarly=false;
+
+  function resetProbe() {probeTime=-Infinity;probeCount=0;}
+  function newMovement(){movement++;spokeEarly=false;windowStart=null;resetProbe();}
+  function advance(clip) {
+    if(!(clip.probe || clip.rolling) || clip.movement!==movement || samples[0]?.time!==clip.start)return;
+    // Retain context and any new observations collected during inference.
+    samples=samples.filter(s=>s.time>=clip.end-100);
+    spokeEarly=true;
+    boundaryEnd=windowStart=clip.end;
+    resetProbe();
+  }
 
   function resetRest() { anchor = null; heldSamples=0; resting = false; }
 
@@ -137,10 +159,11 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     if (!still) { anchor = pose; anchorTime = time; heldSamples=1; resting = false; }
     else heldSamples++;
     // Two slow observations at a turn in the motion are not a pause.
-    return continuous ? heldSamples>=3 && time-anchorTime>=310 : time-anchorTime>=REST_MS;
+    return continuous ? heldSamples>=3 && time-anchorTime>=policy.liveRest : time-anchorTime>=REST_MS;
   }
 
   function reset(reason='reset') {
+    newMovement();
     diagnose?.('sequence',{buffered:0,reset:reason});
     samples = [];
     lastTime = null;
@@ -152,17 +175,31 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     resetRest();
   }
 
-  function finish() {
+  function finish(rolling=false,held=false) {
     const clip = samples;
     extending=false;
     samples = [];
-    const result=prepareClip(clip);
+    const result=prepareClip(clip,live);
+    if(live)result.movement=movement;
+    // Preserve the complete prefix for slow multipart signs. When no reliable
+    // rest was visible, also offer a bounded recent view for manual review.
+    if(live && result.sequence && result.elapsed>MAX_DURATION_MS+MIN_DURATION_MS) {
+      const recent=prepareClip(clip.filter(row=>row.time>=result.end-MAX_DURATION_MS),true);
+      if(recent.sequence)result.recent=recent;
+    }
+    if(rolling)resetProbe();
+    else if(held && spokeEarly){
+      // A brief reversal within a multi-part sign can end a sub-window.
+      // Keep its identity until rest is actually observed again. A different
+      // confirmed word is always free to pass without waiting.
+      windowStart=null;resetProbe();
+    } else newMovement();
     if(diagnose) {
       const selected=result.sequence||[];
       diagnose('clip',{raw:clip.length,selected:selected.length,repeated:selected.length-new Set(selected).size,
         duration:Math.round(clip.length?clip.at(-1).time-clip[0].time:0),result:result.phase});
     }
-    if(continuous && result.phase==='short' && clip[0]?.time<=boundaryEnd && clip.at(-1)?.time-boundaryEnd<400)
+    if(continuous && result.phase==='short' && clip[0]?.time<=boundaryEnd && clip.at(-1)?.time-boundaryEnd<MIN_DURATION_MS)
       return {phase:'rest',elapsed:0};
     return result;
   }
@@ -173,13 +210,14 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     }
   }
 
-  function collect(result, time, paused = false, allowVisiblePause = false) {
+  function collect(result, time, paused = false, allowVisiblePause = false, probe = false) {
     if (!Number.isFinite(time) || time<0 || time===lastTime) {
       diagnose?.('invalid',time===lastTime?'duplicate-time':'invalid-time');
       return {phase:samples.length?'capturing':'ready',elapsed:samples.length?samples.at(-1).time-samples[0].time:0,ignored:true};
     }
     if (lastTime !== null && (time-lastTime > MAX_GAP_MS || time < lastTime)) {
       diagnose?.('sequence',{reset:time<lastTime?'clock-reversed':'frame-gap'});
+      newMovement();
       samples = [];
       handsAway = null;
       extending=false;
@@ -193,6 +231,7 @@ export function createSignCollector({continuous=false,diagnose}={}) {
       handsAway = null;
       if (samples.length && time-samples.at(-1).time >= RELEASE_MS) {
         diagnose?.('sequence',{reset:'lost-face'});
+        newMovement();
         extending=false;
         samples=[];
       }
@@ -212,6 +251,7 @@ export function createSignCollector({continuous=false,diagnose}={}) {
       if (time - handsAway >= separator) {
         locked = false;
         if (samples.length) return finish();
+        if(spokeEarly)newMovement();
       }
       return {phase: samples.length ? 'capturing' : 'ready', elapsed};
     }
@@ -221,7 +261,13 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     if (handsAway !== null && !isolatedMiss && time-handsAway >= separator) {
       locked = false;
       handsAway = null;
-      if (samples.length) return finish();
+      if (samples.length) {
+        const last=finish();
+        // The return of the first visible hand is the start of the next
+        // movement, even when that same callback ends the previous clip.
+        if(!paused && continuous)capture(result,time);
+        return last;
+      }
     }
     handsAway = null;
     const held=allowVisiblePause && isHeld(result,time);
@@ -234,6 +280,7 @@ export function createSignCollector({continuous=false,diagnose}={}) {
       return short;
     }
     if (held) {
+      if(resting && spokeEarly)newMovement();
       if (!resting) {
         resting = true;
         locked = false;
@@ -253,9 +300,10 @@ export function createSignCollector({continuous=false,diagnose}={}) {
           }
           while (samples.length > MIN_SAMPLES && samples.at(-1).time > anchorTime+150
             && samples.at(-2).time - samples[0].time >= MIN_DURATION_MS) samples.pop();
-          return finish();
+          return finish(false,true);
         }
         if(samples.length)diagnose?.('sequence',{reset:paused?'paused':'stationary'});
+        newMovement();
         samples = [];
       }
       return {phase:'rest',elapsed:0};
@@ -265,12 +313,25 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     capture(result, time);
     const duration = samples.at(-1).time - samples[0].time;
     const waitingForSamples = samples.length < MIN_SAMPLES && duration < SPARSE_LIMIT_MS;
-    if (duration < MAX_DURATION_MS || waitingForSamples) return {phase:'capturing', elapsed:duration};
+    const windowMs=time-(windowStart??samples[0].time);
+    const length=live && windowStart!==null && !spokeEarly ? policy.stride : MAX_DURATION_MS;
+    if (windowMs < length || waitingForSamples) {
+      if(live && probe && !paused && samples.length>=MIN_SAMPLES && duration>=MIN_DURATION_MS &&
+         time-probeTime>=(probe==='confirm'?100:275) && samples.length-probeCount>=(probe==='confirm'?1:2)) {
+        probeTime=time;probeCount=samples.length;
+        const early=prepareClip(samples,true);
+        if(early.sequence)return {...early,probe:true,movement,phase:'capturing'};
+      }
+      return {phase:'capturing', elapsed:duration};
+    }
     if(continuous) {
       // Keep the boundary of a long stream instead of rejecting all further
       // movement until the signer takes both hands out of the camera.
-      const boundary=samples.filter(s=>time-s.time<=300);
-      const clip=finish();
+      // Keep unconfirmed prefixes so a slow multi-part sign can still be
+      // verified as one movement. A confirmed word consumes its own prefix.
+      const boundary=samples.filter(s=>time-s.time<=(live ? MAX_DURATION_MS*2 : 300));
+      if(live)windowStart=time;
+      const clip=finish(true);
       samples=boundary;boundaryEnd=time;
       return {...clip,rolling:true};
     }
@@ -278,9 +339,9 @@ export function createSignCollector({continuous=false,diagnose}={}) {
     return finish();
   }
 
-  if (!diagnose) return {reset,push:collect};
-  return {reset,push(result,time,paused,allowVisiblePause){
-    const clip=collect(result,time,paused,allowVisiblePause);
+  if (!diagnose) return {reset,advance,push:collect};
+  return {reset,advance,push(result,time,paused,allowVisiblePause,probe){
+    const clip=collect(result,time,paused,allowVisiblePause,probe);
     const ms=samples.length ? Math.round(samples.at(-1).time-samples[0].time) : 0;
     diagnose('sequence',{buffered:samples.length,minSamples:MIN_SAMPLES,ms,minMs:MIN_DURATION_MS,
       phase:clip.phase,complete:samples.length>=MIN_SAMPLES && ms>=MIN_DURATION_MS});

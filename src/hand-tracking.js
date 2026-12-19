@@ -56,3 +56,46 @@ export function attachHands(anchor,{landmarks,handedness},previous) {
   }
   return frame;
 }
+
+// When Holistic can see two small hands but the stand-alone palm detector
+// cannot, give it a tighter search area. It is still a single VIDEO pass,
+// not a second attempt on the same pixels. Coordinates are in the current
+// (possibly cropped) camera input, before the full-frame remap.
+export function handRegion(anchor,width,height,previous) {
+  if (!width || !height || !sides.every(side=>validHand(anchor?.[side]))) return null;
+  let left=width,top=height,right=0,bottom=0;
+  for (const side of sides) {
+    for (const point of anchor[side]) {
+      const x=point.x*width,y=point.y*height;
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.min(top,y); bottom=Math.max(bottom,y);
+    }
+  }
+  // Don't chase a hand which is leaving the frame. Prefer a steady crop so
+  // VIDEO tracking can reuse its previous palm locations between refreshes.
+  if (left<0 || right>width || top<0 || bottom>height) return null;
+  if (previous && previous.width===width && previous.height===height &&
+    left>previous.x+previous.w*.12 && right<previous.x+previous.w*.88 &&
+    top>previous.y+previous.h*.12 && bottom<previous.y+previous.h*.88) return previous;
+  const pad=Math.max(width,height)*.16;
+  const w=Math.min(width,Math.ceil(Math.max(width*.55,right-left+2*pad)));
+  const h=Math.min(height,Math.ceil(Math.max(height*.6,bottom-top+2*pad)));
+  if (Math.max(w,h)>.85*Math.max(width,height)) return null;
+  const x=Math.max(0,Math.min(width-w,Math.round((left+right-w)/2)));
+  const y=Math.max(0,Math.min(height-h,Math.round((top+bottom-h)/2)));
+  return {x,y,w,h,width,height};
+}
+
+export function restoreHandRegion(observation,box) {
+  if (!box) return observation;
+  const {x,y,w,h,width,height}=box;
+  for (const hand of observation.landmarks || []) {
+    if (!validHand(hand,true)) continue;
+    for (const point of hand) {
+      point.x=(x+point.x*w)/width;
+      point.y=(y+point.y*h)/height;
+      point.z*=w/width;
+    }
+  }
+  return observation;
+}

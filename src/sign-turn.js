@@ -1,33 +1,37 @@
-// Segment with the video's clock: a short rest separates signs, a longer
-// pause ends a spoken turn. A stalled/hidden camera never fires a wall timer.
-export function createSignTurn(preview,send) {
-  let words=[], lastEnd=0, lastTime=-Infinity, epoch;
-  function reset() {
-    if(words.length)preview('');
-    words=[];lastEnd=0;lastTime=-Infinity;epoch=undefined;
+import {policy} from './sign-policy.js';
+// Identity follows a movement, not a wall-clock timeout. A rolling overlap,
+// inference delay or an unrecognised fragment cannot release a held word.
+// The narrow and broad vocabularies capitalise the same Uzbek signs
+// differently and use different apostrophes.
+const identity=text=>text?.toLowerCase().replace(/[‘’ʻʼ`]/gu,"'").replaceAll('_',' ').trim();
+export function createSignTurn(send) {
+  let last, candidate;
+  function reset() { last=candidate=undefined; }
+
+  // A prefix can still become a different sign. Require the same supported
+  // prediction in two growing windows before authorising an early centre pass.
+  // A real endpoint always gets its own full + centre check.
+  function stable(value,clip,epoch) {
+    const prior=candidate;
+    candidate=undefined;
+    if(!clip.probe)return true;
+    if(!value || value.reviewOnly || !(value.score>=policy.automatic && value.score<=1))return false;
+    candidate={label:identity(value.text||value.label),start:clip.start,end:clip.end,epoch};
+    return !!prior && prior.epoch===epoch && prior.label===candidate.label &&
+      prior.start===clip.start && prior.end<clip.end;
   }
-  function speak() {
-    if(!words.length)return;
-    const text=words.join(' ');
-    reset();
-    send(text);
+  function duplicate(text,clip,epoch) {
+    if(!last || last.epoch!==epoch)return false;
+    if(clip.end<=last.end)return true;
+    return last.text===identity(text) && (clip.start<=last.end ||
+      (clip.movement!==undefined && clip.movement===last.movement));
   }
-  function verified(text,clip,current) {
-    if(current!==epoch)reset();
-    if(words.length && (clip.start-lastEnd>950 || words.join(' ').length+text.length>990))speak();
-    epoch=current;
-    // A gesture spanning the rolling window boundary may be seen twice.
-    if(!words.length || clip.start>=lastEnd || words.at(-1)!==text)words.push(text);
-    lastEnd=clip.end;
-    preview(words.join(' '));
+  function verified(text,clip,epoch,timing) {
+    candidate=undefined;
+    if(duplicate(text,clip,epoch))return false;
+    last={text:identity(text),end:clip.end,movement:clip.movement,epoch};
+    send(text,timing);
+    return true;
   }
-  function observe(phase,time,current) {
-    if(!words.length)return;
-    if(current!==epoch || time<lastTime || time-lastEnd>5500)return reset();
-    lastTime=time;
-    if(phase==='face')return;
-    if(phase==='short')return reset();
-    if((phase==='ready'||phase==='rest'||phase==='still') && time-lastEnd>=950)speak();
-  }
-  return {verified,observe,reset};
+  return {verified,stable,duplicate,reset,get pending(){return !!candidate;}};
 }

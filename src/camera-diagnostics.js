@@ -43,9 +43,9 @@ export function handQuality(hand,classification) {
 
 export function cameraInspector(element) {
   if(!enabled || !element)return;
-  const state={camera:{status:'loading'},models:{status:'loading'},sequence:{},counts:{
+  const state={recognition:'TRACKING',speech:{state:'IDLE'},camera:{status:'loading'},models:{status:'loading'},sequence:{},counts:{
     processed:0,missingFace:0,noHands:0,missingLeft:0,missingRight:0,skippedMediaFrames:0,
-    verified:0,rejected:0,spokenRequests:0,frameGaps:0,shortClips:0,stalePose:0,invalid:0
+    bothHands:0,verified:0,rejected:0,probes:0,duplicates:0,spokenRequests:0,played:0,frameGaps:0,shortClips:0,stalePose:0,invalid:0
   }};
   let paint=-Infinity,previousFrames,windowStart=0,n=0,firstTime,firstCount;
   return (event,value)=>{
@@ -55,6 +55,12 @@ export function cameraInspector(element) {
       const left=handQuality(result.leftHandLandmarks,result.leftClassification);
       const right=handQuality(result.rightHandLandmarks,result.rightClassification);
       counts.processed++;
+      if(left.detected&&right.detected)counts.bothHands++;
+      state.camera.bothHandsPercent=+(counts.bothHands*100/counts.processed).toFixed(1);
+      if(state.recognition!=='CLASSIFYING'){
+        state.recognition=phase==='capturing'?'COLLECTING':phase==='analyzing'?'CLASSIFYING':
+          phase==='release'||(phase==='rest'&&state.recognition==='CONFIRMED')?'COOLDOWN':'TRACKING';
+      }
       if(result.invalidHand)counts.invalid++;
       if(Number.isFinite(totalFrames)){
         if(firstCount===undefined || totalFrames<firstCount || time<firstTime){
@@ -92,21 +98,54 @@ export function cameraInspector(element) {
     } else if(event==='clip'){
       if(value.result==='short')counts.shortClips++;
       state.clip=value;
+    } else if(event==='cancelled'){
+      state.recognition='TRACKING';
+      state.checking=false;
     } else if(event==='decision'){
-      counts[value.accepted?'verified':'rejected']++;
+      if(value.probe)counts.probes++;
+      if(value.reason==='duplicate')counts.duplicates++;
+      else if(value.accepted)counts.verified++;
+      else if(!value.probe)counts.rejected++;
+      state.recognition=value.accepted?'CONFIRMED':value.reason==='duplicate'?'COOLDOWN':value.probe?'COLLECTING':'TRACKING';
+      if(value.accepted)state.confirmed=value;
       state.checking=false;
       state.decision=value;
     } else if(event==='automatic'){
       counts.spokenRequests++;
+    } else if(event==='audio'){
+      if(value.state==='ENDED')counts.played++;
+      state.speech=value;
     } else if(event==='prediction'){
       if(state.checking)state.verification=value;
       else {state.primary=value;delete state.verification;}
     } else if(event==='checking'){
+      state.recognition='CLASSIFYING';
       state.checking=value;
-      return;
     } else state[event]=value;
     if(event==='frame'&&now-paint<220)return;
     paint=now;
     element.textContent=JSON.stringify(state,null,1);
+  };
+}
+
+// An opt-in per-utterance clock. The queue keeps the callback local and never
+// serializes it into a chat message or a request to the speech provider.
+export function speechTiming(report,endAt,collectionMs) {
+  const confirmed=performance.now();
+  let queuedMs=0;
+  return data=>{
+    if(data.state==='REQUESTING')queuedMs=Math.round(performance.now()-confirmed);
+    const recognitionMs=Math.round(confirmed-endAt);
+    const total=ms=>recognitionMs+queuedMs+ms;
+    const state=data.state || (data.failedMs!=null?'FAILED':data.abortedMs!=null?'ABORTED':data.completeMs!=null?'ENDED':data.firstAudioMs!=null?'SPEAKING':'REQUESTING');
+    const metrics={state,recognitionMs,queuedMs,...data};
+    if(data.remote && state==='SPEAKING')metrics.remoteReceiptMs=Math.round(performance.now()-endAt);
+    if(data.firstAudioMs!=null){
+      metrics.signToAudioMs=total(data.firstAudioMs);
+      metrics.startToAudioMs=Math.round(collectionMs)+metrics.signToAudioMs;
+    }
+    if(data.completeMs!=null)metrics.signToEndMs=total(data.completeMs);
+    report('audio',metrics);
+    if(state==='SPEAKING'||state==='ENDED')traceCamera('sign-to-speech',metrics);
   };
 }

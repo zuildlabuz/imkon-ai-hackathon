@@ -1,0 +1,652 @@
+{
+  "policy": "uzsl-review-v1",
+  "scope": "pre-segmented / exact labels / CPU WASM",
+  "results": {
+    "all": {
+      "before": {
+        "n": 34,
+        "top1": 1,
+        "top3": 1,
+        "wrongFirst": 5,
+        "blank": 28,
+        "abstention": 0.8235,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 136
+      },
+      "after": {
+        "n": 34,
+        "top1": 3,
+        "top3": 3,
+        "wrongFirst": 5,
+        "blank": 26,
+        "abstention": 0.7647,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 241
+      }
+    },
+    "known": {
+      "before": {
+        "n": 11,
+        "top1": 1,
+        "top3": 1,
+        "wrongFirst": 1,
+        "blank": 9,
+        "abstention": 0.8182,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 110
+      },
+      "after": {
+        "n": 11,
+        "top1": 3,
+        "top3": 3,
+        "wrongFirst": 0,
+        "blank": 8,
+        "abstention": 0.7273,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 241
+      }
+    },
+    "outside": {
+      "before": {
+        "n": 23,
+        "top1": 0,
+        "top3": 0,
+        "wrongFirst": 4,
+        "blank": 19,
+        "abstention": 0.8261,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 136
+      },
+      "after": {
+        "n": 23,
+        "top1": 0,
+        "top3": 0,
+        "wrongFirst": 5,
+        "blank": 18,
+        "abstention": 0.7826,
+        "autoRight": 0,
+        "autoWrong": 0,
+        "p95Ms": 169
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "lesson-48",
+      "startSec": 5,
+      "target": "ranglar",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 101
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 8.25,
+      "target": "qizil",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 71
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 101
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 11.5,
+      "target": "pushti",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 63
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 59
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 14.75,
+      "target": "to'q sariq",
+      "inVocabulary": false,
+      "before": {
+        "choices": [
+          "qorong'i"
+        ],
+        "automatic": null,
+        "ms": 136
+      },
+      "after": {
+        "choices": [
+          "qorong'i"
+        ],
+        "automatic": null,
+        "ms": 134
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 18.75,
+      "target": "sariq",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 56
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 61
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 23,
+      "target": "jigarrang",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 64
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 30,
+      "target": "binafsharang",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 70
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 71
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 33.75,
+      "target": "yashil",
+      "inVocabulary": true,
+      "before": {
+        "choices": [
+          "javob"
+        ],
+        "automatic": null,
+        "ms": 76
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 184
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 37.75,
+      "target": "oq",
+      "inVocabulary": false,
+      "before": {
+        "choices": [
+          "javob"
+        ],
+        "automatic": null,
+        "ms": 84
+      },
+      "after": {
+        "choices": [
+          "javob"
+        ],
+        "automatic": null,
+        "ms": 169
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 43.75,
+      "target": "qora",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 74
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 67
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 47.25,
+      "target": "kulrang",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 55
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 155
+      }
+    },
+    {
+      "id": "lesson-48",
+      "startSec": 50.25,
+      "target": "moviyrang",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 70
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 71
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 5,
+      "target": "tabiat",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 93
+      },
+      "after": {
+        "choices": [
+          "yer ustidan o'tish joyi"
+        ],
+        "automatic": null,
+        "ms": 163
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 9.25,
+      "target": "quyosh",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 49
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 57
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 13,
+      "target": "oy",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 66
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 82
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 16,
+      "target": "yulduz",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 57
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 104
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 19.25,
+      "target": "yulduzlar",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 47
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 63
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 22.75,
+      "target": "qor",
+      "inVocabulary": true,
+      "before": {
+        "choices": [
+          "qor"
+        ],
+        "automatic": null,
+        "ms": 110
+      },
+      "after": {
+        "choices": [
+          "qor"
+        ],
+        "automatic": null,
+        "ms": 87
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 26,
+      "target": "yomg'ir",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 41
+      },
+      "after": {
+        "choices": [
+          "yomg'ir"
+        ],
+        "automatic": null,
+        "ms": 168
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 29.5,
+      "target": "shamol",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 58
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 33,
+      "target": "havo",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 71
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 35.75,
+      "target": "bulut",
+      "inVocabulary": false,
+      "before": {
+        "choices": [
+          "quyon"
+        ],
+        "automatic": null,
+        "ms": 149
+      },
+      "after": {
+        "choices": [
+          "quyon"
+        ],
+        "automatic": null,
+        "ms": 143
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 38.75,
+      "target": "sovuq",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 54
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 57
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 41.75,
+      "target": "issiq",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 52
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 55
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 45.25,
+      "target": "osmon",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 45
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 42
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 49.5,
+      "target": "yer",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 41
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 44
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 54,
+      "target": "dengiz",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 56
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 46
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 58,
+      "target": "olov",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 54
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 61.5,
+      "target": "daraxt",
+      "inVocabulary": false,
+      "before": {
+        "choices": [
+          "uzum"
+        ],
+        "automatic": null,
+        "ms": 135
+      },
+      "after": {
+        "choices": [
+          "uzum"
+        ],
+        "automatic": null,
+        "ms": 241
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 65.25,
+      "target": "gul",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 51
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 49
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 68.5,
+      "target": "tog'",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 58
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 76
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 74.75,
+      "target": "suv",
+      "inVocabulary": false,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 71
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 67
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 78.25,
+      "target": "ko'prik",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 60
+      },
+      "after": {
+        "choices": [
+          "ko'prik"
+        ],
+        "automatic": null,
+        "ms": 241
+      }
+    },
+    {
+      "id": "lesson-56",
+      "startSec": 82.5,
+      "target": "tosh",
+      "inVocabulary": true,
+      "before": {
+        "choices": [],
+        "automatic": null,
+        "ms": 69
+      },
+      "after": {
+        "choices": [],
+        "automatic": null,
+        "ms": 122
+      }
+    }
+  ]
+}

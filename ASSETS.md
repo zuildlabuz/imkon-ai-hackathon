@@ -1,5 +1,10 @@
 # Imkon AI media
 
+## TinyASR va Silero VAD
+
+- [TinyASR](https://github.com/dkaraush/tinyasr/tree/fcb04d3b46fde69a6f73461a75567f94d613f0f9) loyihasining WebAssembly modullari va `uz.tzf.gz` modeli GPL-3.0-or-later ostida. O‘zbekcha model kotib.ai bilan tayyorlangan. Ommaga tarqatishdan avval [litsenziya](https://github.com/dkaraush/tinyasr/blob/fcb04d3b46fde69a6f73461a75567f94d613f0f9/LICENSE) va tegishli manba kodini taqdim etish shartlarini tekshiring.
+- [Silero VAD](https://github.com/snakers4/silero-vad) uchun [MIT litsenziyasi](public/licenses/silero-vad.txt) va [model manbalari](public/licenses/tinyasr.txt) ilova bilan beriladi. [Yuklovchi skript](scripts/prepare-tinyasr.mjs) siqilgan fayllarni ochadi va katta modelni ikkita qismga ajratadi. Model og‘irliklari o‘zgarmaydi.
+
 ## O‘zbek imo-ishora modeli va namunalar — 2026-12-15
 
 - `public/vision/uzslr-50.onnx`: [akkomron/uzslr-isolated-dynamic](https://github.com/akkomron/uzslr-isolated-dynamic), commit `23c8bdcac9fedde497626656d3656e8ff7477208` dagi 50 ishorali PyTorch vaznlaridan eksport qilingan. Muallifning [Hugging Face Space metadata’si](https://huggingface.co/spaces/akkomron/uzslr/blob/main/README.md) MIT deb belgilangan. GitHub ildizida alohida LICENSE mavjud emas. Muallif: UzSLR / Komron; Imkon AI bu vaznlarni o‘zi o‘qitgan deb da’vo qilmaydi.

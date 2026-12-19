@@ -1,7 +1,7 @@
 import {build} from 'esbuild';
 import {JSDOM,VirtualConsole} from 'jsdom';
 import assert from 'node:assert/strict';
-const result=await build({entryPoints:['src/main.jsx'],bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},define:{'import.meta.env':'{}','process.env.NODE_ENV':'"production"'},jsx:'automatic',logLevel:'silent'});
+const result=await build({entryPoints:['src/main.jsx'],bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},define:{'import.meta.env':'{"VITE_STT_PROVIDER":"elevenlabs"}','process.env.NODE_ENV':'"production"'},jsx:'automatic',logLevel:'silent'});
 const errors=[],requests=[],utterances=[];let signedIn=false,cameraRequests=0;const vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!e.message.includes('HTMLCanvasElement'))errors.push(e.message)});
 const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'https://imkon.test/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
 w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLCanvasElement.prototype.getContext=()=>null;w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});
@@ -78,6 +78,16 @@ await click(byText('Gapni ovozda aytish'));
 assert.equal(utterances.at(-1),'Iltimos, kitobni oching.');
 assert.match(w.document.querySelector('[role="log"]').textContent,/Imo-ishora.*Iltimos, kitobni oching/);
 assert.equal(text.value,'Oddiy xabar qoralamasi');
+const firstCount=utterances.length;
+for(const next of ['Metro','Ochish']){
+  input(phrase,next);await wait();
+  await click(byText('Gapni navbatga qo‘shish'));
+}
+assert.equal(utterances.length,firstCount,'no concurrent synthesis while the first word plays');
+w.__audio.onended();await wait();
+assert.deepEqual(utterances.slice(firstCount),['Metro']);
+w.__audio.onended();await wait();
+assert.deepEqual(utterances.slice(firstCount),['Metro','Ochish']);
 w.__audio.onended();await wait();
 input(phrase,'Faqat matn');await wait();const n=utterances.length;await click(byText('Matnni yuborish'));
 assert.equal(utterances.length,n);assert.match(w.document.querySelector('[role="log"]').textContent,/Faqat matn/);
@@ -113,6 +123,8 @@ w.Audio.prototype.play=async function(){w.__audio=this;plays++;this.onplaying?.(
 w.fetch=async(path,options)=>path==='/api/transcribe'?
   Response.json({error:'Sinov '+(++captions)},{status:503}):baseFetch(path,options);
 await click(w.document.querySelector('.meeting-start'));
+assert.equal(tick,undefined,'starting the camera does not open a microphone');
+await click(byText('Mikrofonni yoqish'));
 function sample(at, loud=true){now=at;level=loud?150:128;tick();}
 sample(0);sample(80);
 input(phrase,'Rahmat');await wait();

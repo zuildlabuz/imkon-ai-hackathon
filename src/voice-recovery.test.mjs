@@ -1,3 +1,4 @@
+import {speechParts} from './speech-text.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {speak, stopSpeech, transcribe, prepareSpeech, releaseSpeech, resumeSpeech} from './backend.js';
@@ -166,13 +167,13 @@ test('intentional speech holds keep their cursor, suspend the watchdog and respe
   assert.equal(unsubscribed,1);
 });
 
-async function captureLongTurn(t,room,rate=32000,spectrum) {
-  let current;
+async function captureLongTurn(t,room,rate=32000,spectrum,deferStop=false) {
+  let current,stops=0,finishRecording;
   const sizes=[];
   let time=0,level=150,tick,uploads=0,fail=false;
   const text=[],errors=[],activity=[],status=[];
   class Context {
-    sampleRate=48000;
+    sampleRate=spectrum?.rate??48000;
     async resume(){}
     async close(){}
     createMediaStreamSource(){return {connect(){}};}
@@ -180,10 +181,10 @@ async function captureLongTurn(t,room,rate=32000,spectrum) {
       if (!spectrum) return {getByteTimeDomainData:samples=>samples.fill(level)};
       return {
         get frequencyBinCount(){return this.fftSize/2;},
-        getFloatTimeDomainData:samples=>samples.fill((level-128)/128),
+        getFloatTimeDomainData:samples=>spectrum.fill ? spectrum.fill(samples,time) : samples.fill((level-128)/128),
         getFloatFrequencyData(bins){
           bins.fill(-Infinity);
-          bins[Math.round(spectrum.hz*this.fftSize/48000)]=-30;
+          bins[Math.round(spectrum.hz*this.fftSize/(spectrum.rate??48000))]=-30;
         }
       };
     }
@@ -197,13 +198,16 @@ async function captureLongTurn(t,room,rate=32000,spectrum) {
     start(interval){assert.equal(interval,500);this.state='recording';}
     stop(){
       this.state='inactive';
-      this.ondataavailable({data:new Blob([new Uint8Array(160)])});
-      this.onstop();
+      finishRecording=()=>{
+        this.ondataavailable({data:new Blob([new Uint8Array(160)])});
+        this.onstop();
+      };
+      if(!deferStop)finishRecording();
     }
   }
   replace(t,globalThis,'window',{MediaRecorder:Recorder,AudioContext:Context});
   replace(t,globalThis,'MediaRecorder',Recorder);
-  replace(t,navigator,'mediaDevices',{getUserMedia:async()=>({getTracks:()=>[]})});
+  replace(t,navigator,'mediaDevices',{getUserMedia:async()=>({getTracks:()=>[{stop(){stops++;}}]})});
   t.mock.method(performance,'now',()=>time);
   t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return 0;});
   t.mock.method(globalThis,'fetch',async(_url,{body})=>{
@@ -213,10 +217,11 @@ async function captureLongTurn(t,room,rate=32000,spectrum) {
   });
   const controller=new AbortController();
   t.after(()=>controller.abort());
-  const holdForTurn=await listenForTurns({signal:controller.signal,room,speakerBusy:()=>false,
+  const {holdForTurn,finish}=await listenForTurns({signal:controller.signal,room,speakerBusy:()=>false,
     onStatus:v=>status.push(v),onActivity:v=>activity.push(v),onText:v=>text.push(v),
     onTranscriptionError:e=>errors.push(e),onError:assert.fail});
-  return {text,errors,activity,status,sizes,holdForTurn,
+  return {text,errors,activity,status,sizes,holdForTurn,finish,
+    get stops(){return stops;},finishRecording:()=>finishRecording(),abort:()=>controller.abort(),
     async emit(size) {
       current.ondataavailable({data:new Blob([new Uint8Array(size)])});
       await new Promise(resolve=>setImmediate(resolve));
@@ -228,6 +233,96 @@ async function captureLongTurn(t,room,rate=32000,spectrum) {
     }
   };
 }
+
+test('a short word beginning on the quiet recorder rotation is retained',async t=>{
+  const live=await captureLongTurn(t);
+  for(let ms=0;ms<=2480;ms+=80) await live.sample(ms,ms===1520||ms===1600);
+  assert.deepEqual(live.text,['qism1']);
+  assert.deepEqual(live.activity,[true,false]);
+});
+
+test('mic off stops tracks immediately and accepts a delayed final data event exactly once',async t=>{
+  const live=await captureLongTurn(t,undefined,32000,undefined,true);
+  await live.sample(0);
+  await live.sample(80);
+  const finished=live.finish();
+  assert.equal(live.stops,1);
+  assert.equal(live.finish(),finished);
+  assert.deepEqual(live.activity,[true,false]);
+  assert.equal(live.uploads,0);
+  live.finishRecording();
+  await finished;
+  assert.deepEqual(live.text,['qism1']);
+  await live.sample(1000);await live.sample(1080);await live.sample(1900,false);
+  assert.equal(live.uploads,1);
+});
+
+test('room mic off drains the running, queued and final speech in order',async t=>{
+  const live=await captureLongTurn(t,{code:'EXAMPLE123',token:'fixture'});
+  let release,requests=0;
+  globalThis.fetch.mock.mockImplementation(async()=>{
+    if(++requests===1)await new Promise(resolve=>{release=resolve;});
+    return Response.json({text:'gap'+requests});
+  });
+  for(const start of [0,1000,2000]){
+    await live.sample(start);await live.sample(start+80);
+    if(start<2000)await live.sample(start+730,false);
+  }
+  const finished=live.finish();
+  assert.equal(live.stops,1);
+  assert.equal(requests,1);
+  release();
+  await finished;
+  assert.deepEqual(live.text,['gap1','gap2','gap3']);
+});
+
+test('aborting a final transcription suppresses late captions and queued recordings',async t=>{
+  const live=await captureLongTurn(t);
+  let release;
+  globalThis.fetch.mock.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
+  await live.sample(0);await live.sample(80);await live.sample(730,false);
+  await live.sample(1000);await live.sample(1080);
+  const finished=live.finish();
+  live.abort();
+  await finished;
+  release(Response.json({text:'stale'}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(globalThis.fetch.mock.callCount(),1);
+  assert.deepEqual(live.text,[]);
+  assert.deepEqual(live.errors,[]);
+  assert.equal(live.stops,1);
+});
+
+for (const rate of [16000,44100,48000,96000]) {
+  test('clicks do not open a turn or suppress a quiet word at '+rate+' Hz',async t=>{
+    const spectrum={hz:900,rate,fill(samples,ms){
+      // A 3 ms click just before the first poll appears in two overlapping
+      // analyser windows. A pair of very short impulses follows later.
+      const start=Math.round(ms*rate/1000)-samples.length;
+      for (let i=0;i<samples.length;i++) {
+        const at=(start+i)*1000/rate;
+        samples[i]=(at>=76 && at<79 || at>=300 && at<300.2 || at>=380 && at<380.2)
+          ? .75 : at>=1200 && at<1360 ? .009 : 0;
+      }
+    }};
+    const live=await captureLongTurn(t,undefined,32000,spectrum);
+    for (let ms=80;ms<=1200;ms+=80)await live.sample(ms);
+    assert.deepEqual(live.activity,[]);
+    assert.equal(live.uploads,0);
+    for (let ms=1280;ms<=2240;ms+=80)await live.sample(ms);
+    assert.deepEqual(live.text,['qism1']);
+  });
+}
+
+test('a rejected click cannot make the following steady fan sound like speech',async t=>{
+  const live=await captureLongTurn(t);
+  let ms=0;
+  for (const level of [175,128,...Array(28).fill(131),...Array(8).fill(128)]) {
+    await live.sample(ms+=80,level);
+  }
+  assert.equal(live.uploads,0);
+  assert.equal(live.activity.at(-1),false);
+});
 
 test('the live detector rejects loud rumble and hiss and keeps a quiet word ending',async t=>{
   const spectrum={hz:60};
@@ -477,4 +572,243 @@ test('steady headset noise neither uploads silence nor prevents ending an Uzbek 
   for (const level of [131,132,130]) await live.sample(time+=80,level);
   await live.sample(time+=900,false);
   assert.deepEqual(live.text,['qism1','qism2']);
+});
+
+test('a blocked silent prime can be retried at camera start without another provider request',async t=>{
+  let primed=0,played=0;
+  class Audio {
+    async play(){
+      if(this.src.startsWith('data:')) {
+        if(!primed++)throw new DOMException('blocked','NotAllowedError');
+      } else {
+        played++;
+        this.onplaying(); this.onended();
+      }
+    }
+    pause(){}
+  }
+  replace(t,globalThis,'Audio',Audio);
+  const requests=t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array(400)));
+  t.after(releaseSpeech);
+  prepareSpeech();
+  await Promise.resolve();
+  prepareSpeech();
+  await speak('Toshkent');
+  assert.equal(primed,2);
+  assert.equal(played,1);
+  assert.equal(requests.mock.callCount(),1);
+});
+
+function streamingFixture(t,{unsupported=false}={}) {
+  const state={appends:[],plays:0,requests:0,cancels:0,metrics:[]};
+  class Audio {
+    constructor(){state.audio=this;this.currentTime=0;}
+    play(){state.plays++;return Promise.resolve();}
+    pause(){}
+  }
+  class Buffer extends EventTarget {
+    appendBuffer(bytes){
+      assert.ok(!this.updating,'append in progress');
+      this.updating=true;
+      state.appends.push(...bytes);
+      queueMicrotask(()=>{
+        this.updating=false;
+        this.dispatchEvent(new Event('updateend'));
+      });
+    }
+  }
+  class MediaSource extends EventTarget {
+    static isTypeSupported(type){return type==='audio/mpeg';}
+    constructor(){
+      super();
+      queueMicrotask(()=>this.dispatchEvent(new Event('sourceopen')));
+    }
+    addSourceBuffer(){
+      if(unsupported)throw new DOMException('codec not available','NotSupportedError');
+      return new Buffer();
+    }
+    endOfStream(){state.complete=true;}
+  }
+  replace(t,globalThis,'Audio',Audio);
+  replace(t,globalThis,'MediaSource',MediaSource);
+  t.mock.method(URL,'createObjectURL',source=>{
+    state.source=source;
+    return 'blob:fixture';
+  });
+  t.mock.method(globalThis,'fetch',async()=>{
+    state.requests++;
+    return new Response(new ReadableStream({
+      start(writer){state.writer=writer;writer.enqueue(Uint8Array.of(1,2));},
+      cancel(){state.cancels++;}
+    }),{headers:{'Content-Type':'audio/mpeg'}});
+  });
+  t.after(releaseSpeech);
+  return state;
+}
+const flushVoice=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('stream starts on the first MP3 chunk, appends in order and caches only after playback',async t=>{
+  const state=streamingFixture(t);
+  let started=0;
+  const pending=speak('Metro',()=>started++,null,null,null,m=>state.metrics.push(m));
+  await flushVoice();
+  assert.equal(state.plays,1);
+  assert.deepEqual(state.appends,[1,2]);
+  state.audio.onplaying();
+  state.audio.onplaying(); // buffering can cause an extra event, not another word
+  assert.equal(started,1);
+  assert.equal(state.complete,undefined);
+  const first=state.metrics.at(-1);
+  assert.equal(first.streaming,true);
+  assert.ok(first.requestMs<=first.firstByteMs && first.firstByteMs<=first.firstAudioMs);
+  state.writer.enqueue(Uint8Array.of(3));
+  state.writer.enqueue(Uint8Array.of(4,5));
+  state.writer.close();
+  await flushVoice();
+  assert.deepEqual(state.appends,[1,2,3,4,5]);
+  assert.equal(state.complete,true);
+  state.audio.onended();
+  await pending;
+  assert.ok(state.metrics.at(-1).completeMs>=first.firstAudioMs);
+  const replay=speak('Metro',null,null);
+  assert.equal(state.requests,1);
+  assert.equal(state.plays,2);
+  assert.equal(state.source.size,5);
+  state.audio.onended();
+  await replay;
+});
+
+test('unsupported MP3 MediaSource retains all bytes and uses the same response',async t=>{
+  const state=streamingFixture(t,{unsupported:true});
+  const pending=speak('Salom');
+  await flushVoice();
+  assert.equal(state.plays,0);
+  state.writer.enqueue(Uint8Array.of(3));
+  state.writer.close();
+  await flushVoice();
+  assert.equal(state.requests,1);
+  assert.equal(state.plays,1);
+  assert.equal(state.source.size,3);
+  state.audio.onended();
+  await pending;
+});
+
+test('a network failure after playing does not repeat the word or cache a partial clip',async t=>{
+  const state=streamingFixture(t);
+  const pending=speak('Dunyo');
+  await flushVoice();
+  state.audio.onplaying();
+  state.writer.error(new Error('connection lost'));
+  await assert.rejects(pending,/Ovoz uzatish uzildi/);
+  assert.equal(state.plays,1);
+  assert.equal(state.requests,1);
+  assert.equal(state.audio.onplaying,null);
+  const next=speak('Dunyo');
+  await flushVoice();
+  assert.equal(state.requests,2);
+  stopSpeech();
+  await assert.rejects(next,{name:'AbortError'});
+  assert.equal(state.cancels,1,'cancels the outstanding stream read');
+});
+
+test('the next request succeeds after a failed provider response without resending the failure',async t=>{
+  const state=streamingFixture(t);
+  globalThis.fetch.mock.mockImplementationOnce(async()=>Response.json({error:'sinov'},{status:503}));
+  await assert.rejects(speak('Bozor'),{status:503});
+  const next=speak('Kitob');
+  await flushVoice();
+  state.writer.close();
+  await flushVoice();
+  state.audio.onplaying();
+  state.audio.onended();
+  await next;
+  assert.equal(globalThis.fetch.mock.callCount(),2);
+  assert.equal(state.plays,1);
+});
+
+test('long captions keep sentences, words and emoji intact within the voice limit',()=>{
+  const sentence='Salom '.repeat(119)+'gap.';
+  const text=sentence+' '+'O‘zbekiston '.repeat(145).trim();
+  const parts=speechParts(text);
+  assert.equal(parts[0],sentence);
+  assert.equal(parts.join(' '),text);
+  assert.ok(parts.every(s=>s.length<=1000));
+  const word='a'.repeat(999)+'😀';
+  assert.deepEqual(speechParts(word),['a'.repeat(999),'😀']);
+  assert.deepEqual(speechParts('  '),[]);
+});
+
+test('speech diagnostics require a loopback opt-in and emit only aggregate turn metrics',async t=>{
+  const info=t.mock.method(console,'info',()=>{});
+  replace(t,globalThis,'location',new URL('https://example.org/'));
+  for (const [id,url] of [
+    ['remote','https://example.org/?speechDebug=1'],
+    ['off','http://127.0.0.1:4178/?speechDebug=0'],
+    ['off2','http://localhost/'],
+    ['camera','http://localhost/?cameraDebug=1'],
+    ['speech','http://127.0.0.1:4178/?speechDebug=1']
+  ]) {
+    globalThis.location.href=url;
+    const {speechTrace}=await import('./speech-diagnostics.js?'+id);
+    assert.equal(!!speechTrace,id==='speech'||id==='camera');
+    speechTrace?.end({peak:.2,lastVoice:600,started:50,continued:false,group:{text:['private']}},
+      {samples:new Float32Array([0,.10563,-1,1]),sampleRate:16000},.003,1200,0,false);
+  }
+  assert.equal(info.mock.callCount(),2);
+  const [tag,event,json]=info.mock.calls[0].arguments;
+  assert.equal(tag,'[Imkon speech]');
+  assert.equal(event,'end');
+  assert.doesNotMatch(json,/private|10563/);
+  assert.equal(JSON.parse(json).nearClipSamples,2);
+  assert.equal(JSON.parse(json).pauseMs,600);
+});
+
+test('live speech checks align missing, extra and changed words without changing the transcript',async()=>{
+  const {compareWords}=await import('./speech-alignment.js');
+  assert.deepEqual(compareWords('O‘zbekiston go‘zal.',"o'zbekiston goʻzal!"),[]);
+  assert.deepEqual(compareWords('Nima gap tuzukmisiz?','Nima gap tizimsiz?'),[['tuzukmisiz','tizimsiz']]);
+  assert.deepEqual(compareWords('Bugun soat sakkiz yarimda','Bugun sakkiz yarimda ham'),[['soat',null],[null,'ham']]);
+});
+
+test('spoken half hours preserve the hour and Uzbek case suffixes',async()=>{
+  const {expandSpokenClock}=await import('./uzbek-clock.js');
+  assert.equal(expandSpokenClock('Bugun soat 8:30 da bozorga boraman.'),'Bugun soat sakkiz yarimda bozorga boraman.');
+  assert.equal(expandSpokenClock('Soat 08:30, soat 11:30-dan yoki soat 23:30ga?'),'Soat sakkiz yarim, soat o‘n bir yarimdan yoki soat yigirma uch yarimga?');
+  assert.equal(expandSpokenClock('soat 00:30-da va soat 20:30 daftarga yozildi'),'soat nol yarimda va soat yigirma yarim daftarga yozildi');
+  assert.equal(expandSpokenClock('soat 19:30 ga'),'soat o‘n to‘qqiz yarimga');
+});
+
+test('clock expansion leaves ambiguous or unsupported expressions untouched',async()=>{
+  const {expandSpokenClock}=await import('./uzbek-clock.js');
+  for(const text of ['Hisob 8:30','8:30 da','soat 24:30','soat 8:03','soat 8:31 da',
+    'soat 8:30:15','soat 8:30.125','soat 8:30–9:30','soat 8:30 da - 9:30 da','soat 8:30 dan 9:30 gacha',
+    'https://a.uz/soat 8:30','mingsoat 8:30','soat 8:30gacha','30 000 so‘m']){
+    assert.equal(expandSpokenClock(text),text);
+  }
+});
+
+test('diagnostics report fused words separately from a wrong consonant',async()=>{
+  const {compareWords}=await import('./speech-alignment.js');
+  assert.deepEqual(compareWords('Nima gap, tuzukmisiz?','Nimag‘oq tuzuvmisiz.'),
+    [['Nima gap',"Nimag'oq"],['tuzukmisiz','tuzuvmisiz']]);
+  assert.deepEqual(compareWords('Bugun men boraman','Bugun ketaman'),[['men',null],['boraman','ketaman']]);
+  assert.deepEqual(compareWords('Nima gap, tuzukmisiz?','Nima gap, tuzukmisiz?'),[]);
+});
+
+test('diagnostics compare time by value and grammatical case without masking mistakes',async()=>{
+  const {compareWords}=await import('./speech-alignment.js');
+  const prompt='Bugun soat sakkiz yarimda bozorga boraman.';
+  const numeric='Bugun soat 8:30 da bozorga boraman.';
+  assert.deepEqual(compareWords(prompt,numeric),[]);
+  assert.deepEqual(compareWords(numeric,prompt),[]);
+  for(const wrong of ['9:30 da','8:03 da','8:30 dan','8:30','8:31 da']) {
+    assert.notDeepEqual(compareWords(prompt,numeric.replace('8:30 da',wrong)),[]);
+  }
+  assert.deepEqual(compareWords(prompt,numeric.replace('bozorga','maktabga')),[['bozorga','maktabga']]);
+});
+
+test('alternative transcription providers return their original text',async t=>{
+  const raw='Nimag‘oq tuzuvmisiz.';
+  t.mock.method(globalThis,'fetch',async()=>Response.json({text:raw}));
+  assert.equal(await transcribe(new Blob(['speech'],{type:'audio/webm'})),raw);
 });

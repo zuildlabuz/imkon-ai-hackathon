@@ -38,6 +38,7 @@ const aliases = new Map([
   ['suhbatlashaylik','gaplashmoq'], ['fikr almashmoq','fikr almashish'],
   ['yordam qilmoq','yordam bermoq'], ["ko'mak bermoq",'yordam bermoq'],
   ['rozimiz',"rozi bo'lmoq"],
+  ["seni yaxshi ko'raman",'sevmoq'], ["sizni yaxshi ko'raman",'sevmoq'],
   ['ruxsat etmoq','ruxsat bermoq'], ['javob qaytarmoq','javob bermoq'],
   ['yana ayting','takrorlamoq'], ['necha pul','narx'], ['qancha turadi','narx']
 ]);
@@ -80,12 +81,19 @@ const shortEnding=/(?:yap(?:man|san|ti|miz|siz|tilar)|ng(?:lar|iz)?|sh|b)(?:mi)?
 const auxiliary=/ (?:ber(?:ing|asizmi)|ol(?:aman|asan|adi|amiz|asiz|asizmi|amanmi|amizmi|yapman|yapsizmi))$/;
 function resolve(phrase,words) {
   const lookup=s=>words.get(s) || words.get(aliases.get(s));
-  let entry=lookup(phrase.replace(/(\d):(\d)/g,'$1 $2')) || words.get(numeric(phrase));
+  // The recorded clip is labelled “Ertalabgi soat 8_30”. Match normal
+  // Uzbek spelling and a zero-padded clock only against actual time clips.
+  const clock=phrase.replace(/^ertalabki soat /,'ertalabgi soat ')
+    .replace(/\b0?(\d{1,2}):(\d{2})\b/g,'$1 $2');
+  let entry=lookup(clock) || words.get(numeric(phrase));
   if (entry) return entry;
   if (phrase.endsWith('mi')) {
     entry=lookup(phrase.slice(0,-2));
     if (entry) return entry;
   }
+  // Locative predicates such as “bozordaman” and “Toshkentdamisiz”.
+  const place=phrase.replace(/dan?(?:man|san|miz|siz|misan|misiz)(?:mi)?$/,'');
+  if (place!==phrase && (entry=lookup(place))) return entry;
   const verb=phrase.replace(auxiliary,'');
   const endings=verb!==phrase ? /(?:ib|b|a|y)$/ : verbEnding;
   for (const suffix of [endings,shortEnding]) {
@@ -112,6 +120,8 @@ function resolve(phrase,words) {
 const negative=/^(?:emas(?:man|san|miz|siz|mi)?|yo'q(?:man|san|miz|siz|mi)?|hech|aslo|mumkinmas|kerakmas)$|(?:ma(?:ng(?:lar)?|y(?:man|san|di|miz|siz|dilar)?|yap(?:man|san|ti|miz|siz)|d(?:im|ing|ik|ingiz|ilar|i)|gan(?:man|san|miz|siz)?|slik)|mas(?:man|san|miz|siz)?)(?:mi)?$/;
 function negated(token,words) {
   if (negative.test(token)) return true;
+  // Keep the negative meaning of conditional and possessive forms intact.
+  if (/mas(?:a(?:m|ng|k|ngiz|lar)?|lig(?:i|im|ing|imiz|ingiz)(?:ni|ning|ga|dan|da)?)(?:mi)?$/.test(token)) return true;
   return token.endsWith('ma') && words.has(token.slice(0,-2)+'moq');
 }
 
@@ -123,6 +133,7 @@ function unknownAmount(keys,words) {
     if(!isNumber(keys[i])) {i++; continue;}
     let end=i+1;
     while(end<keys.length && isNumber(keys[end]))end++;
+    if(/^(?:yarim|chorak)(?:ta|da|dan|ga|gacha)?$/.test(keys[end]))return true;
     const phrase=keys.slice(i,end).join(' ');
     if(end-i>1 && !words.has(phrase) && !words.has(numeric(phrase))
       && (numerals.has(phrase) || /(?:\d|yuz|ming|million|milliard|trillion)/.test(phrase)))return true;
@@ -144,6 +155,8 @@ function readClause(text,offset) {
 const colour=/^(?:rang|qizil|qora|oq|ko'k|yashil|sariq|binafsha|jigarrang|kulrang|binafsharang|qaymoqrang)$/;
 function contextualKey(words,i) {
   const word=words[i];
+  // “Nima gap?” is a greeting, not the dictionary noun “Gap”.
+  if(words[i-1]==='nima' && /^gap(?:lar)?$/.test(word))return '';
   if(/^(?:och|to'q)(?:mi)?$/.test(word)) {
     if(colour.test(words[i+1]) || colour.test(words[i-1])) return word;
     if(word==='och' && /^(?:eshik|kitob|deraza|darvoza|oyna|sumka|quti|shisha|qopqoq)ni$/.test(words[i-1]))return 'ochish';
@@ -166,8 +179,11 @@ export function planPhrases(text,{words,maxWords}) {
     if(!input.length)continue;
     const clause=[], raw=input.map(item=>item.word);
     const keys=raw.map((_,i)=>contextualKey(raw,i));
-    const whole=words.get(keys.join(' '));
-    const captionOnly=!whole && (keys.some(word=>negated(word,words)) || unknownAmount(keys,words));
+    const phrase=keys.join(' ');
+    // Preserve an ambiguous “yaxshi ko‘raman” instead of signing “see”.
+    const idiom=/\byaxshi ko'ra(?:man|san|siz|miz|di|dilar)(?:mi)?\b/.test(phrase) &&
+      !/(?:^| )(?:seni|sizni) yaxshi ko'raman$/.test(phrase);
+    const captionOnly=!words.has(phrase) && (idiom || keys.some(word=>negated(word,words)) || unknownAmount(keys,words));
     const max=Math.max(5,maxWords+1);
     let skipped=false;
     if(!captionOnly)for(let i=0;i<input.length;){

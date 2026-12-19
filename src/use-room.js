@@ -1,3 +1,4 @@
+import {speechParts} from './speech-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {listenForTurns} from './live-voice.js';
 import {speak,stopSpeech,releaseSpeech,resumeSpeech} from './backend.js';
@@ -19,17 +20,34 @@ export function useRoom(room,onLeave,onExpired) {
   const [playback,setPlayback]=useState(null), [speaking,setSpeaking]=useState(false);
   const [signBusy,setSignBusy]=useState(false);
   const [signed,setSigned]=useState(null), [queued,setQueued]=useState(0);
-  const client=useRef(null), audio=useRef(null), speaker=useRef(false), microphone=useRef(null);
+  const client=useRef(null), audio=useRef(null), speaker=useRef(false), microphone=useRef(null), capture=useRef(null);
   const stream=useRef(null), preview=useRef(null), alive=useRef(true), output=useRef(true);
   const signing=useRef(null), signingQueue=useRef([]), voicing=useRef(null), voiceQueue=useRef([]);
   const online=useRef(false), localTalking=useRef(false), remoteTalking=useRef(new Set());
   const attempts=useRef(new Set()), showingExample=useRef(false);
 
   const [voiceStatus,setVoiceStatus]=useState({});
-  const speechOrder=useRef(0);
+  const speechOrder=useRef(0), timings=useRef(new Map());
+  // Only the signing device knows the capture clock. Pair local audio events
+  // or remote playback receipts with it by ID, never send those clocks.
+  function timingFor(id) {
+    const measure=timings.current.get(id);
+    if(!measure)return;
+    return data=>{
+      measure(data);
+      if(data.completeMs!=null || data.failedMs!=null || data.abortedMs!=null)timings.current.delete(id);
+    };
+  }
 
   function rememberPlayback(id,status) {
     if(!alive.current)return;
+    if(!voice && roster.current.some(m=>m.mode==='voice')){
+      const timing=timings.current.get(id);
+      if(timing){
+        timing({state:status==='playing'?'SPEAKING':status.toUpperCase(),remote:true});
+        if(['played','failed','muted'].includes(status))timings.current.delete(id);
+      }
+    }
     setVoiceStatus(previous=>{
       if(previous[id]==='played' || previous[id]===status)return previous;
       return {...Object.fromEntries(Object.entries(previous).slice(-99)),[id]:status};
@@ -80,6 +98,7 @@ export function useRoom(room,onLeave,onExpired) {
     if(online.current)audio.current?.setStream(stream.current);
   }
   function stopMic() {
+    capture.current=null;
     microphone.current?.abort();
     microphone.current=null;
     audio.current?.setStream(null);
@@ -89,8 +108,16 @@ export function useRoom(room,onLeave,onExpired) {
     setMic('off');
     setStatus('');
   }
-  function toggleMic() {
-    if(microphone.current){stopMic();return;}
+  async function toggleMic() {
+    if(microphone.current){
+      const current=microphone.current;
+      if(capture.current){
+        setMic('finishing');
+        await capture.current.finish();
+      }
+      if(microphone.current===current)stopMic();
+      return;
+    }
     if(!online.current || !alive.current || !voice)return;
     const controller=new AbortController();
     microphone.current=controller;
@@ -125,6 +152,8 @@ export function useRoom(room,onLeave,onExpired) {
       onTranscriptionError(e) {
         if(!controller.signal.aborted)setError('Nutq matnga aylanmadi. '+e.message);
       }
+    }).then(session=>{
+      if(microphone.current===controller)capture.current=session;
     }).catch(failed);
   }
 
@@ -182,6 +211,8 @@ export function useRoom(room,onLeave,onExpired) {
     voicing.current=task;
     updateSpeech();
     try {
+      const timing=timingFor(message.id);
+      timing?.({state:'REQUESTING'});
       await speak(message.text,()=>{
         if(voicing.current!==task || !alive.current || !online.current || !output.current || task.held)return;
         speaker.current=true;
@@ -197,7 +228,7 @@ export function useRoom(room,onLeave,onExpired) {
           setSpeechBlocked(value);
           if(value)report(message,'blocked');
         }
-      });
+      },timing);
       if(voicing.current===task)report(message,'played');
     } catch(e) {
       if(voicing.current===task && alive.current && e.name!=='AbortError'){
@@ -235,30 +266,29 @@ export function useRoom(room,onLeave,onExpired) {
     if(!voice)showSign(message);
     else if(message.kind!=='voice')void say(message);
   }
-  async function publish(kind,text,previous) {
+  async function publish(kind,text,previous,timing) {
     const body=text.trim();
     if(!body||!alive.current)return;
-    // Long transcription turns can exceed the room message and TTS limit.
+    // Enqueue every part before awaiting any reply. The room client
+    // serializes these sends, so a later turn cannot slip between parts.
     if(body.length>1000) {
-      let rest=body;
-      while(rest.length>1000) {
-        let end=rest.lastIndexOf(' ',1000);
-        if(end<500)end=1000;
-        if(/[\uD800-\uDBFF]/.test(rest[end-1]))end--;
-        await publish(kind,rest.slice(0,end));rest=rest.slice(end).trim();
-      }
-      if(rest)await publish(kind,rest);
+      await Promise.all(speechParts(body).map(part=>publish(kind,part)));
       return;
     }
     const id=previous?.id||crypto.randomUUID();
     if(attempts.current.has(id))return;
     attempts.current.add(id);
+    if(timing){
+      if(timings.current.size>=32)timings.current.delete(timings.current.keys().next().value);
+      timings.current.set(id,timing);
+    }
     const item={id,author:self,time:previous?.time||Date.now(),kind,text:body,pending:true};
     setMessages(list=>[...list.filter(m=>m.id!==id),item].slice(-100));
     try {
       if(!online.current)throw Error('Xona bilan aloqa uzildi.');
       await client.current.send({type:'message',id,kind,text:body});
     } catch(e) {
+      timings.current.delete(id);
       if(alive.current && e.name!=='AbortError') {
         setMessages(list=>list.map(m=>m.id===id&&m.pending?{...m,pending:false,failed:true}:m));
         setError(e.status?e.message:'Xabar yuborilmadi. Chatdan qayta yuborish mumkin.');
@@ -269,6 +299,7 @@ export function useRoom(room,onLeave,onExpired) {
     alive.current=true;
     function disconnect() {
       online.current=false;
+      timings.current.clear();
       cancelSpeech();
       stopMic();
       setCamera(false);

@@ -1,3 +1,4 @@
+import {policy} from './sign-policy.js';
 import {uzslrMotion} from './uzslr-motion.js';
 
 // Compact dictionary of recorded Uzbek movements. Distances are measured
@@ -10,11 +11,15 @@ function present(points,i) {
   return false;
 }
 
-function sample(body) {
+function sample(body,times) {
   const input=new Float32Array(frames*stride);
-  let seen=0;
+  let seen=0,next=0;
   for(let i=0;i<frames;i++) {
-    const row=body[Math.round(i*(body.length-1)/(frames-1))];
+    if(times) {
+      const at=times[0]+i*(times.at(-1)-times[0])/(frames-1);
+      while(next+1<times.length && Math.abs(times[next+1]-at)<Math.abs(times[next]-at))next++;
+    }
+    const row=body[times?next:Math.round(i*(body.length-1)/(frames-1))];
     let valid=false;
     for(const hand of [0,1]) {
       const start=i*stride+hand*12;
@@ -92,7 +97,7 @@ export function uzslrCameraVerifier(buffer) {
   const nearest=nearestExample(labels,examples);
   return (prediction,body)=>{
     if(!prediction || prediction.reviewOnly || !Number.isFinite(prediction.score) ||
-      prediction.score<.95 || prediction.score>1 || !labels.includes(prediction.label) ||
+      prediction.score<policy.automatic || prediction.score>1 || !labels.includes(prediction.label) ||
       typeof prediction.text!=='string' || key(prediction.text)!==key(prediction.label))return false;
     return nearest(body)?.text===prediction.label;
   };
@@ -102,11 +107,11 @@ function nearestExample(labels,examples) {
   // Banded dynamic time warping with two rows of scratch storage. Discard
   // impossible matches early. Two recordings of one word cannot be runners-up.
   const costs=new Float32Array(labels.length);
-  const maxCost=2*frames*(.12+.025);
+  const maxCost=2*frames*(policy.distance+policy.separation);
   let prev=new Float32Array(frames+1),row=new Float32Array(frames+1);
-  return function nearest(body) {
+  return function nearest(body,times) {
     if(!body?.length)return null;
-    const input=sample(body);
+    const input=sample(body,times);
     if(!input)return null;
     costs.fill(Infinity);
     nextExample: for(const {id,ref} of examples) {
@@ -129,7 +134,7 @@ function nearestExample(labels,examples) {
       if(costs[i]<first){second=first;first=costs[i];label=labels[i];}
       else if(costs[i]<second)second=costs[i];
     }
-    if(first>.12||second-first<.025)return null;
+    if(first>policy.distance||second-first<policy.separation)return null;
     return {text:label,distance:first};
   };
 }
@@ -142,7 +147,7 @@ function key(label) {
 // Contradictions also require confirmation, regardless of network confidence.
 export function reconcileCameraWord(prediction,match) {
   if (!match) return prediction;
-  if (!prediction) return match.distance<=.09 ?
+  if (!prediction) return match.distance<=policy.dictionaryOnly ?
     {label:match.text,text:match.text,reviewOnly:true} : null;
   if(key(prediction.text)!==key(match.text)) {
     return {...prediction,reviewOnly:true};
@@ -159,4 +164,53 @@ export function cameraEvidence({combined,uzslr,bigru},body,nearest,verifyUzslr) 
     return {...combined,reference:true};
   }
   return reconcileCameraWord(combined,match);
+}
+
+// Deliberately session-only. Retain no frames, face or pose: just 24 samples
+// of the two wrists and fingertips, relative to visible shoulders. No network.
+export function createPersonalSigns() {
+  const labels=[],examples=[[],[]];
+  let matchers=[],pending;
+  const limit=20;
+  function extract({body,times}) {
+    if(!times || times.length<policy.samples || times.length!==body?.length ||
+       times.at(-1)-times[0]<policy.duration || times.some((t,i)=>!Number.isFinite(t) ||
+         (i && (t<=times[i-1] || t-times[i-1]>policy.maxGap))))return null;
+    const anchored=body.filter(row=>{
+      const width=Math.hypot(row[44]-row[48],row[45]-row[49]);
+      return Math.abs(width-1)<.02 && row[47]>.5 && row[51]>.5;
+    });
+    if(anchored.length<body.length*.8)return null;
+    return sample(body,times);
+  }
+  function learn(word,clip) {
+    const text=word.trim().replace(/\s+/gu,' ');
+    if(!text || text.length>60 || !/[\p{L}\p{N}]/u.test(text))return {error:'Ishora nomini kiriting.'};
+    if(labels.length>=limit)return {error:'20 ta ishora saqlandi. Yangisini qo‘shish uchun ro‘yxatni tozalang.'};
+    if(labels.some(label=>key(text)===key(label)))return {error:'Bu nom allaqachon bor.'};
+    const ref=extract(clip);
+    if(!ref)return {error:'Yelka va qo‘llaringizni aniq ko‘rsating. Namunani takrorlang.'};
+    if(matchers.some(test=>test(clip.body,clip.times)?.distance<=policy.dictionaryOnly))
+      return {error:'Harakat oldingi ishoraga juda o‘xshash. Aniqroq ko‘rsating.'};
+    if(!pending || key(pending.text)!==key(text)) {
+      pending={text,ref};
+      return {next:true};
+    }
+    const first=nearestExample([text],[{id:0,ref:pending.ref}]);
+    if(!first(clip.body,clip.times))return {error:'Ikki harakat mos kelmadi. Birinchi ishorani yana takrorlang.'};
+    const id=labels.push(text)-1;
+    examples[0].push({id,ref:pending.ref});
+    examples[1].push({id,ref});
+    pending=undefined;
+    matchers=examples.map(rows=>nearestExample(labels,rows));
+    return {saved:text};
+  }
+  function lookup(clip) {
+    if(!matchers.length || !extract(clip))return null;
+    const [a,b]=matchers.map(test=>test(clip.body,clip.times));
+    if(!a || a.text!==b?.text || Math.min(a.distance,b.distance)>policy.dictionaryOnly)return null;
+    return {text:a.text,label:a.text,personal:true,reviewOnly:true};
+  }
+  return {learn,lookup,cancel(){pending=undefined;},get count(){return labels.length;},
+    clear(){pending=undefined;labels.length=0;matchers=[];for(const rows of examples)rows.length=0;}};
 }

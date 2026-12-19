@@ -35,4 +35,4 @@ npm run lan
 
 - Telefon saytni ochmasa, kompyuterdagi IP manzil o‘zgarmaganini va qurilmalar bir-biriga ulana olishini tekshiring. Mehmonlar Wi-Fi tarmog‘i qurilmalarni bir-biridan ajratishi mumkin. Tizim xavfsizlik devorida faqat kerakli mahalliy tarmoq va portga ruxsat bering. Router orqali internetga port ochmang.
 - Sahifa ochilib, kamera yoki mikrofon ishlamasa, avval HTTPS sertifikati ishonchli ekanini va brauzer ruxsatlarini tekshiring.
-- Xonalar mahalliy serverda ishlaydi. ElevenLabs orqali nutqni tanish va ovoz yaratish ishlatilganda server uchun internet hamda amaldagi API kaliti kerak. Bu xizmatga yuborilgan audio yoki matn mahalliy tarmoqdan tashqariga chiqadi.
+- Xonalar mahalliy serverda ishlaydi. TinyASR modeli lokal serverdan yuklanadi. Har bir qurilma o‘z nutqini o‘zi matnga aylantiradi. Ovozli rejimdagilar WebRTC orqali bir-birini eshitadi. Matnni ovozga aylantirish uchun serverga internet va ElevenLabs kaliti kerak. Matn ElevenLabs xizmatiga yuboriladi. Faqat Scribe rejimi tanlangan yig‘ilmada mikrofon yozuvi ham shu xizmatga yuboriladi.

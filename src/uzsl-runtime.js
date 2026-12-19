@@ -1,4 +1,4 @@
-import {attachHands} from './hand-tracking.js';
+import {attachHands,handRegion,restoreHandRegion} from './hand-tracking.js';
 import {traceCamera} from './camera-diagnostics.js';
 import {withDeadline} from './with-deadline.js';
 
@@ -89,7 +89,7 @@ async function browserTracker(onResults,signal) {
 // Landmarks are normalized. Reduce only the worker's input copy after a
 // sustained camera slowdown, preserving the preview and file analysis detail.
 export async function captureBitmap(frame,reduce=false) {
-  const w=frame.videoWidth,h=frame.videoHeight;
+  const w=frame.videoWidth??frame.width,h=frame.videoHeight??frame.height;
   if(reduce && w && h && Math.max(w,h)>448) {
     const scale=448/Math.max(w,h);
     try {
@@ -249,7 +249,9 @@ async function createTracker(onResults,signal,live=false) {
   let previous=null,lite=false,hands=null,attempted=false,anchor=null,lastHands=null;
   let refresh=null,completedAt=-Infinity,currentAt=0,anchorBox,anchorEpoch=0,epoch=0;
   let capturedAt=-Infinity,anchorTime=-Infinity;
-  let bodyMs=Infinity,recoverUntil=0,slowFrames=0;
+  let bodyMs=Infinity,recoverUntil=0,slowFrames=0,poorFrames=0;
+  let handBox=null,misses=0,arrived=false,prime=false,priming=false;
+  let gpu=!!(globalThis.WebGL2RenderingContext && globalThis.OffscreenCanvas && globalThis.createImageBitmap);
   const tracker=await connectTracker(result=>{
     if (anchorEpoch===epoch) {
       // Store observations in crop space. complete() mutates its input when
@@ -258,23 +260,34 @@ async function createTracker(onResults,signal,live=false) {
       anchorTime=capturedAt;
       completedAt=performance.now();
       bodyMs=completedAt-currentAt;
+      // Do not start another GPU graph if the pose worker already fell
+      // back to CPU. A second shader warm-up can stall every camera frame.
+      if(result.delegate==='CPU')gpu=false;
       // A single long frame (e.g. the Lite graph warming up) should not
       // permanently switch both hands to the less complete detector.
-      if (lite && !refresh) slowFrames=Math.max(0,Math.min(3,slowFrames+(bodyMs>275?1:-1)));
+      if (lite && !refresh) {
+        // Do not count graph startup as three slow frames or abandon a
+        // reliable two-hand path on a transient load spike.
+        const both=result.leftHandLandmarks?.length && result.rightHandLandmarks?.length;
+        const budget=gpu && both ? 350 : 275;
+        slowFrames=Math.max(0,Math.min(3,slowFrames+(bodyMs>budget?1:-1)));
+      }
       if (slowFrames===3 || !result.leftHandLandmarks?.length || !result.rightHandLandmarks?.length)recoverUntil=0;
       if (!refresh) onResults(camera.complete(result));
     }
-  },signal);
+  },signal,gpu);
+  // Preserve full pose geometry while the device can keep up. The first
+  // GPU frame includes compilation and must not force a permanent downgrade.
 
   let handProvider;
-  async function startHands(delegate=typeof WebGL2RenderingContext==='undefined'?'CPU':'GPU') {
+  async function startHands(delegate=gpu?'GPU':'CPU') {
     attempted=true;
     let worker;
     try {
       worker=channel(new Worker(new URL('./hand-track.worker.js',import.meta.url),{type:'module'}),signal);
       await worker.send({delegate,warmup:true},[],25000);
       signal.throwIfAborted();
-      hands=worker;handProvider=delegate;
+      hands=worker;handProvider=delegate;prime=delegate==='GPU';
       traceCamera('hand-worker-ready',{delegate});
     } catch {
       worker?.close();
@@ -283,50 +296,89 @@ async function createTracker(onResults,signal,live=false) {
     }
   }
 
-  function updateBody(input,now,useLite,frameTime) {
+  // Probe the second graph only after measuring sustained pressure. Eager
+  // shader compilation competes with the working tracker on integrated GPUs.
+  // Once ready, compare against the last full-body observation continuously.
+
+  function failedHands(worker) {
+    if (hands!==worker || signal.aborted) return;
+    worker.close();
+    hands=null; handBox=null; misses=0;
+    if (handProvider==='GPU') void startHands('CPU');
+    traceCamera('hand-worker-fallback');
+  }
+
+  async function detect(worker,input,frameTime,box,timeout) {
+    let image;
+    if (box) {
+      try { image=await createImageBitmap(input,box.x,box.y,box.w,box.h); }
+      catch { box=null; }
+    }
+    image??=await captureBitmap(input);
+    if (signal.aborted) { image.close(); signal.throwIfAborted(); }
+    const raw=await worker.send({image,timestampMs:frameTime},[image],timeout);
+    return restoreHandRegion(raw,box);
+  }
+
+  function updateBody(input,now,useLite,frameTime,reduce=false) {
     const reset=previous!==camera.region;
     previous=anchorBox=camera.region;
     currentAt=now;
     capturedAt=frameTime;
     anchorEpoch=epoch;
-    return tracker.track(input,false,reset,useLite);
+    return tracker.track(input,reduce,reset,useLite);
   }
 
   return {
-    reset(){epoch++;anchor=null;lastHands=null;recoverUntil=0;slowFrames=0;},
+    reset(){epoch++;anchor=null;lastHands=null;handBox=null;misses=0;arrived=false;recoverUntil=0;slowFrames=0;},
     async track(frame,reduce,slow,frameTime=performance.now()) {
       const now=performance.now();
-      if(reduce && slowFrames>=3 && !attempted && tracker.background)void startHands();
-      const input=camera.prepare(frame,reduce || !!hands);
-      const useLite=(reduce||slow||!!hands) && !lite;
+      if((reduce||slow) && slowFrames>=3 && !attempted && tracker.background)void startHands();
+      // Small or distant palms need the native copy. Only shrink the
+      // independent, more expensive body refresh when running both paths.
+      const input=camera.prepare(frame,reduce && !hands);
+      const useLite=(!gpu && reduce || slow || !!hands) && !lite;
       if (useLite) lite=true;
       // A 1 s Holistic job used to expire its own anchor before the very
       // next call. Only a new crop or reset requires a blocking first pass.
       const needsAnchor=!anchor || anchorBox!==camera.region;
       const version=epoch;
-      if (!hands || needsAnchor || now<recoverUntil) {
-        if (refresh) await refresh;
+      if (prime) {
+        // A blank shader warmup need not compile the landmark graph. Let
+        // Holistic deliver the frame while that first real GPU call runs.
+        const worker=hands;
+        prime=false;priming=true;
+        void detect(worker,input,frameTime,null,8500)
+          .catch(()=>failedHands(worker)).finally(()=>{priming=false;});
+      }
+      if (!hands || priming || needsAnchor || (!refresh && now<recoverUntil)) {
+        // Don't wait for a stale crop while the live video's pixels advance.
+        // The next decoded frame can establish a new anchor after it finishes.
+        if (refresh) return;
         signal.throwIfAborted();
-        if (version!==epoch) return;
         lastHands=null;
-        return updateBody(input,performance.now(),useLite,frameTime);
+        if (needsAnchor) { handBox=null; misses=0; arrived=false; }
+        return updateBody(input,performance.now(),useLite,frameTime,!!hands);
       }
       // Keep the fast path responsive during periodic face/pose refresh.
       // During recovery the branch above runs only one tracker per frame.
       const box=anchorBox;
-      if(!refresh && now-completedAt>=Math.max(100,350-bodyMs)) {
-        refresh=updateBody(input,now,useLite,frameTime).catch(()=>{if(version===epoch)anchor=null;})
+      if(!refresh && (arrived || misses || frameTime-anchorTime>=950 || now-completedAt>=Math.max(100,350-bodyMs))) {
+        arrived=false;
+        refresh=updateBody(input,now,useLite,frameTime,true).catch(()=>{if(version===epoch)anchor=null;})
           .finally(()=>{refresh=null;});
       }
-      const image=await captureBitmap(input);
-      if(signal.aborted){image.close();signal.throwIfAborted();}
+      const worker=hands;
+      if (handBox || misses) {
+        const pair=lastHands?.leftHandLandmarks && lastHands.rightHandLandmarks ? lastHands : anchor;
+        handBox=frameTime-anchorTime<=500 ? handRegion(pair,
+          input.videoWidth??input.width,input.videoHeight??input.height,handBox) : null;
+      }
       let observed;
-      try {observed=await hands.send({image,timestampMs:frameTime},[image],2500);}
+      try {observed=await detect(worker,input,frameTime,handBox,2500);}
       catch(error){
         if (signal.aborted)return;
-        hands.close();hands=null;
-        if(handProvider==='GPU')void startHands('CPU');
-        traceCamera('hand-worker-fallback');
+        failedHands(worker);
         throw error;
       }
       if(signal.aborted || version!==epoch)return;
@@ -339,7 +391,37 @@ async function createTracker(onResults,signal,live=false) {
       result.delegate=observed.delegate;
       result.detectMs=observed.detectMs;
       if (!context) result.cameraIssue='slow';
-      if(context && recoverHands(context,result,bodyMs))recoverUntil=now+1500;
+      const lost=!!context?.leftHandLandmarks?.length && !!context?.rightHandLandmarks?.length &&
+        (!result.leftHandLandmarks || !result.rightHandLandmarks);
+      // Refresh upper-body context as a new hand enters, even if the
+      // preceding idle anchor did not yet contain that hand.
+      if (!lastHands?.leftHandLandmarks && !lastHands?.rightHandLandmarks &&
+          (result.leftHandLandmarks || result.rightHandLandmarks) &&
+          !context?.leftHandLandmarks && !context?.rightHandLandmarks) arrived=true;
+      misses=lost?misses+1:0;
+      // Repeated losses on the hand-only graph can make the useful rate
+      // worse than the slower full-body graph. Return to the reliable
+      // tracker for this session instead of alternating every few frames.
+      poorFrames=Math.max(0,poorFrames+(!context || (lost && age!==0) ? 2 : -1));
+      if(poorFrames>=10 && anchor) {
+        hands=null;
+        worker.close();
+        lastHands=handBox=null;
+        traceCamera('hand-worker-fallback',{quality:true});
+      }
+      // A single miss starts a focused search and a fresh asynchronous
+      // pose check. Only persistent disagreement merits blocking recovery.
+      if(misses>=3 && recoverHands(context,result,bodyMs)){
+        recoverUntil=performance.now()+Math.max(100,bodyMs*1.5);
+        misses=0;
+      }
+      if (lost && age===0) {
+        // A faster body pass supplied both hands from these very pixels.
+        // Use exactly this observation once, never a wrist from an old frame.
+        lastHands=anchor;
+        onResults(camera.complete(box?structuredClone(anchor):anchor));
+        return;
+      }
       // Keep local coordinates intact when remapping the displayed result.
       lastHands=result;
       onResults(camera.complete(box?structuredClone(result):result));
@@ -348,18 +430,40 @@ async function createTracker(onResults,signal,live=false) {
   };
 }
 
-async function connectTracker(onResults,signal) {
+async function connectTracker(onResults,signal,gpu=false) {
   if (!globalThis.OffscreenCanvas || !globalThis.createImageBitmap) return browserTracker(onResults,signal);
-  let tracking;
+  let tracking,retryCpu=gpu;
+  const open=()=>channel(new Worker('/vision/holistic/track-worker.js'),signal);
   try {
-    tracking = channel(new Worker('/vision/holistic/track-worker.js'),signal);
-    await tracking.send({options},[],45000);
+    tracking = open();
+    await tracking.send({options:gpu?{...options,useCpuInference:false}:options},[],45000);
     return {
       background:true,
       async track(frame,reduce,reset,useLite) {
         const image = await captureBitmap(frame,reduce);
         if (signal.aborted) { image.close(); signal.throwIfAborted(); }
-        const result = await tracking.send({image,reset,useLite},[image]);
+        let result;
+        try {
+          // Cancel the owner of the outstanding frame before the UI deadline.
+          // A stalled GPU worker cannot run its own in-worker CPU fallback.
+          result=await tracking.send({image,reset,useLite},[image],retryCpu?6000:9000);
+        } catch(error) {
+          signal.throwIfAborted();
+          if(!retryCpu)throw error;
+          retryCpu=false;
+          tracking.close();
+          traceCamera('body-cpu-recovery');
+          tracking=open();
+          try {
+            await tracking.send({options:{...options,modelComplexity:0,useCpuInference:true}},[],20000);
+          } catch(cause) {
+            tracking.close();
+            throw cause;
+          }
+          // The transferred bitmap is stale. The next decoded frame starts
+          // a fresh observation on the new graph, never replay this one.
+          return;
+        }
         if (!signal.aborted) onResults(result);
       },
       close:()=>tracking.close()
@@ -390,7 +494,7 @@ export async function createUzslEngine(onResults,signal,live=false,diagnose) {
       lifetime.signal,55000,'Kamera tayyorlanmadi. Qayta urinib ko‘ring.');
     return {
       track:tracker.track,reset:tracker.reset,
-      predict:(frames,body)=>model.send({frames,body,diagnose:!!diagnose}),
+      predict:(frames,body,times,center=false,review=false)=>model.send({frames,body,times,center,review,diagnose:!!diagnose}),
       close
     };
   } catch (error) {

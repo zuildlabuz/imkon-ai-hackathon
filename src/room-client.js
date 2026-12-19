@@ -87,7 +87,18 @@ export function connectRoom(room,{onMembers,onMessage,onSignal,onConnection,onEn
     onEnd(error);
   }
   function terminal(e) {return [401,403,404,410].includes(e.status);}
-  async function send(action) {
+  // Message POSTs must reach the server in the signer's order. RTP/ICE and
+  // playback receipts stay independent, even during a slow message request.
+  let lastMessage;
+  function send(action) {
+    if(action.type!=='message')return transmit(action);
+    const result=lastMessage ? lastMessage.then(()=>transmit(action)) : transmit(action);
+    const settled=result.catch(()=>{});
+    lastMessage=settled;
+    settled.then(()=>{if(lastMessage===settled)lastMessage=null;});
+    return result;
+  }
+  async function transmit(action) {
     signal.throwIfAborted();
     try {
       const reply=await post(room.code+'/action',action,room,signal);

@@ -74,8 +74,9 @@ async function tab(i,audio) {
 async function pair(i) {
  const sound=Buffer.from(await wav([null,20,10][i]).arrayBuffer()).toString('base64');
  const a=await tab(i,sound),b=await tab(i,null);
- const r={a,b,i,voices:0,confirmed:0,stt:0,tts:0};pairs.push(r);
- a.on('response',x=>{if(x.url()===origin+'/api/speech'&&x.ok())r.tts++;if(x.url()===origin+'/api/transcribe'&&x.ok())r.stt++;});
+ const r={a,b,i,voices:0,confirmed:0,cloudUploads:0,tts:0};pairs.push(r);
+ a.on('response',x=>{if(x.url()===origin+'/api/speech'&&x.ok())r.tts++;});
+ a.on('request',x=>{if(x.url()===origin+'/api/transcribe')r.cloudUploads++;});
  await a.goto(origin);
  guard(new URL(a.url()).origin===origin,'unexpected origin');
  guard((await a.locator('script[type=module][src]').first().getAttribute('src')).endsWith(asset),'asset');
@@ -125,14 +126,15 @@ try{
  for(let n=0;n<=20;n++) {
   await later(Math.max(0,started+15000*n-Date.now()));
   await Promise.all(pairs.map(r=>turn(r,n).catch(e=>{errors++;console.log('turn failed',n,r.i,e.name,e.stack?.split('\n').find(t=>t.includes('.mjs:'))?.split('.mjs:').at(-1));})));
-  if(n%4===0)console.log(stamp(),pairs.map(r=>[r.voices,r.confirmed,r.stt,r.tts]));
+  if(n%4===0)console.log(stamp(),pairs.map(r=>[r.voices,r.confirmed,r.cloudUploads,r.tts]));
  }
  await later(2300);
- for(const {a,b,i,voices,confirmed} of pairs) {
+ for(const {a,b,i,voices,confirmed,cloudUploads} of pairs) {
    const audit=async p=>p.locator('.room-message').evaluateAll(list=>list.map(el=>[el.getAttribute('data-kind'),el.querySelector('p').textContent,el.classList.contains('my-message'),el.querySelector('.msg-author strong').textContent]));
    const l=await audit(a),r=await audit(b),played=await a.evaluate(()=>window.played),signs=await b.evaluate(()=>window.signs);
    const ok=l.length===21&&l.length===r.length&&l.every(([k,t,m,user],j)=>k===r[j][0]&&t===r[j][1]&&r[j][2]!==m&&(m?user==='Siz'&&r[j][3]==='Ovoz '+i:user==='Ishora '+i&&r[j][3]==='Siz'));
-   console.log({i,voices,confirmed,played,messages:l.length,authors:ok,avatarSteps:signs.filter(t=>t.includes('ishorasi')).length});
+   console.log({i,voices,confirmed,cloudUploads,played,messages:l.length,authors:ok,avatarSteps:signs.filter(t=>t.includes('ishorasi')).length});
+   if(process.env.VITE_STT_PROVIDER!=='elevenlabs'&&cloudUploads)errors++;
    if(!ok||voices!==2||confirmed!==10||played!==10||signs.length<=2)errors++;
  }
  console.log('elapsed',stamp(),'errors',errors);
